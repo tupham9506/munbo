@@ -1,0 +1,57 @@
+import { initializeApp } from 'firebase/app'
+import { getDatabase, ref, onValue, get, set, runTransaction, type DatabaseReference } from 'firebase/database'
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+}
+
+const app = initializeApp(firebaseConfig)
+const db = getDatabase(app)
+
+export interface WordEntry {
+  word: string
+  player: string
+  time: number
+}
+
+function roomRef(roomId: string): DatabaseReference {
+  return ref(db, `rooms/${roomId}/words`)
+}
+
+export function onRoomWords(roomId: string, callback: (words: WordEntry[]) => void): () => void {
+  const unsubscribe = onValue(roomRef(roomId), (snapshot) => {
+    const data = snapshot.val()
+    callback(data ? Object.values(data) : [])
+  })
+  return unsubscribe
+}
+
+export async function getRoomWords(roomId: string): Promise<WordEntry[]> {
+  const snapshot = await get(roomRef(roomId))
+  const data = snapshot.val()
+  return data ? Object.values(data) : []
+}
+
+export async function addWord(roomId: string, word: string, player: string): Promise<void> {
+  const wordsRef = roomRef(roomId)
+
+  await runTransaction(wordsRef, (current) => {
+    const words: WordEntry[] = current ? Object.values(current) : []
+    const exists = words.some(w => w.word.toLowerCase() === word.toLowerCase())
+    if (exists) return undefined
+
+    words.push({ word, player, time: Date.now() })
+    return words
+  })
+}
+
+export async function createRoom(roomId: string): Promise<void> {
+  const wordsRef = roomRef(roomId)
+  const snapshot = await get(wordsRef)
+  if (!snapshot.exists()) {
+    await set(wordsRef, [])
+  }
+}
