@@ -277,31 +277,25 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
           </div>
         )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
           <AnimatePresence>
             {words.map((w, i) => (
               <motion.div
                 key={i}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
+                initial={{ opacity: 0, scale: 0.8 }}
+                animate={{ opacity: 1, scale: 1 }}
                 transition={{ type: 'spring', stiffness: 400, damping: 25 }}
                 style={{
-                  padding: '8px 16px',
-                  borderRadius: 6,
+                  padding: '6px 12px',
+                  borderRadius: 4,
+                  background: isMine(w) ? '#1e40af' : '#3b82f6',
+                  color: 'white',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'space-between',
-                  ...(isMine(w) ? {
-                    background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
-                    color: 'white',
-                    boxShadow: '0 2px 8px rgba(59,130,246,0.25)',
-                  } : {
-                    background: 'var(--mantine-color-dark-6)',
-                  }),
+                  justifyContent: 'center',
                 }}
               >
-                <Text fw={700} size="sm">{w.word}</Text>
-                <Text size="xs" c={isMine(w) ? 'rgba(255,255,255,0.6)' : 'dimmed'}>{w.player}</Text>
+                <Text fw={700} size="sm" style={{ lineHeight: 1.2 }}>{w.word}</Text>
               </motion.div>
             ))}
           </AnimatePresence>
