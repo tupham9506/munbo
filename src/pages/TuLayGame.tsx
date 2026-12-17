@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addWord, addWords, onRoomWords, type WordEntry } from '../services/firebase'
 import { ActionIcon, Badge, Button, Group, Loader, Text, Textarea, Tooltip } from '@mantine/core'
-import { Bell, BellOff, Copy, Check, Users, SendHorizontal, Type, Bookmark, ChevronUp, X, Heart } from 'lucide-react'
+import { Bell, BellOff, Copy, Check, Users, SendHorizontal, Type, Bookmark, ChevronUp, X } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 let swRegistration: ServiceWorkerRegistration | null = null
