@@ -1,26 +1,40 @@
 import { useState } from 'react'
+import { ActionIcon } from '@mantine/core'
+import { ChevronLeft } from 'lucide-react'
 import Home from './pages/Home'
+import JoinRoom from './pages/JoinRoom'
 import TuLayGame from './pages/TuLayGame'
 import './index.css'
 
-export default function App() {
-  const [game, setGame] = useState<{ roomId: string; playerName: string } | null>(null)
+type Page =
+  | { name: 'home' }
+  | { name: 'join'; game: string }
+  | { name: 'play'; game: string; roomId: string; playerName: string }
 
-  if (!game) {
-    return <Home onJoin={(roomId, playerName) => setGame({ roomId, playerName })} />
+export default function App() {
+  const [page, setPage] = useState<Page>({ name: 'home' })
+
+  if (page.name === 'home') {
+    return <Home onSelectGame={(game) => setPage({ name: 'join', game })} />
+  }
+
+  if (page.name === 'join') {
+    return (
+      <JoinRoom
+        onJoin={(roomId, playerName) => setPage({ name: 'play', game: page.game, roomId, playerName })}
+        onBack={() => setPage({ name: 'home' })}
+      />
+    )
   }
 
   return (
-    <div className="relative">
-      <button
-        onClick={() => setGame(null)}
-        className="absolute top-3 left-3 z-10 p-2 rounded-xl glass text-zinc-400 hover:text-white active:scale-90 transition-all"
-      >
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-        </svg>
-      </button>
-      <TuLayGame roomId={game.roomId} playerName={game.playerName} />
+    <div className="relative max-w-2xl mx-auto">
+      <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 20 }}>
+        <ActionIcon variant="subtle" size="lg" onClick={() => setPage({ name: 'home' })}>
+          <ChevronLeft size={20} />
+        </ActionIcon>
+      </div>
+      <TuLayGame roomId={page.roomId} playerName={page.playerName} />
     </div>
   )
 }

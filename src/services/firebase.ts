@@ -48,6 +48,32 @@ export async function addWord(roomId: string, word: string, player: string): Pro
   })
 }
 
+export async function addWords(roomId: string, newWords: string[], player: string): Promise<{ added: string[]; skipped: string[] }> {
+  const wordsRef = roomRef(roomId)
+  const added: string[] = []
+  const skipped: string[] = []
+
+  await runTransaction(wordsRef, (current) => {
+    const words: WordEntry[] = current ? Object.values(current) : []
+    const existing = new Set(words.map(w => w.word.toLowerCase()))
+
+    for (const w of newWords) {
+      const lower = w.toLowerCase()
+      if (existing.has(lower)) {
+        skipped.push(w)
+      } else {
+        existing.add(lower)
+        words.push({ word: w, player, time: Date.now() })
+        added.push(w)
+      }
+    }
+
+    return words
+  })
+
+  return { added, skipped }
+}
+
 export async function createRoom(roomId: string): Promise<void> {
   const wordsRef = roomRef(roomId)
   const snapshot = await get(wordsRef)
