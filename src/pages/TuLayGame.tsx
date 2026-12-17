@@ -32,8 +32,7 @@ function showNotif(title: string, body: string) {
       icon: '/munbo/favicon.svg',
       badge: '/munbo/favicon.svg',
       tag: 'munbo-word',
-      renotify: true,
-      vibrate: [200, 100, 200],
+      ...({ renotify: true, vibrate: [200, 100, 200] } as NotificationOptions),
     })
   } else {
     new Notification(title, { body, icon: '/munbo/favicon.svg' })
