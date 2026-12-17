@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ActionIcon } from '@mantine/core'
 import { ChevronLeft } from 'lucide-react'
 import Home from './pages/Home'
@@ -11,8 +11,24 @@ type Page =
   | { name: 'join'; game: string }
   | { name: 'play'; game: string; roomId: string; playerName: string }
 
+function loadPage(): Page {
+  try {
+    const saved = localStorage.getItem('munbo_page')
+    if (saved) {
+      const parsed = JSON.parse(saved)
+      if (parsed?.name) return parsed
+    }
+  } catch { /* ignore */ }
+  return { name: 'home' }
+}
+
 export default function App() {
-  const [page, setPage] = useState<Page>({ name: 'home' })
+  const [page, _setPage] = useState<Page>(loadPage)
+
+  const setPage = useCallback((p: Page) => {
+    localStorage.setItem('munbo_page', JSON.stringify(p))
+    _setPage(p)
+  }, [])
 
   if (page.name === 'home') {
     return <Home onSelectGame={(game) => setPage({ name: 'join', game })} />

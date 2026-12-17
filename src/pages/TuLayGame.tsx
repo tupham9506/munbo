@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addWord, addWords, onRoomWords, type WordEntry } from '../services/firebase'
 import { ActionIcon, Badge, Button, Group, Loader, Text, Textarea, Tooltip } from '@mantine/core'
-import { Bell, BellOff, Copy, Check, Users, SendHorizontal, Type } from 'lucide-react'
+import { Bell, BellOff, Copy, Check, Users, SendHorizontal, Type, Bookmark, ChevronUp, X } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 let swRegistration: ServiceWorkerRegistration | null = null
@@ -39,6 +39,17 @@ function showNotif(title: string, body: string) {
   }
 }
 
+function loadDrafts(roomId: string): string[] {
+  try {
+    const saved = localStorage.getItem(`munbo_drafts_${roomId}`)
+    return saved ? JSON.parse(saved) : []
+  } catch { return [] }
+}
+
+function saveDrafts(roomId: string, drafts: string[]) {
+  localStorage.setItem(`munbo_drafts_${roomId}`, JSON.stringify(drafts))
+}
+
 export default function TuLayGame({ roomId, playerName }: { roomId: string; playerName: string }) {
   const [words, setWords] = useState<WordEntry[]>([])
   const [input, setInput] = useState('')
@@ -50,6 +61,8 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
   const [notifPerm, setNotifPerm] = useState<NotificationPermission>(
     'Notification' in window ? Notification.permission : 'denied'
   )
+  const [drafts, setDrafts] = useState<string[]>(() => loadDrafts(roomId))
+  const [showDrafts, setShowDrafts] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const prevCountRef = useRef(0)
 
@@ -109,10 +122,31 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
       .slice(0, 6)
   }, [currentQuery, words])
 
+  function handleSaveDraft() {
+    const text = input.trim()
+    if (!text || drafts.includes(text)) return
+    const next = [text, ...drafts]
+    setDrafts(next)
+    saveDrafts(roomId, next)
+    setInput('')
+  }
+
+  function handleLoadDraft(draft: string) {
+    setInput(draft)
+    setShowDrafts(false)
+  }
+
+  function handleRemoveDraft(draft: string) {
+    const next = drafts.filter(d => d !== draft)
+    setDrafts(next)
+    saveDrafts(roomId, next)
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!parsed.length) return
 
+    const submittedText = input.trim()
     setLoading(true)
     setError('')
     try {
@@ -126,6 +160,11 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
         await addWord(roomId, parsed[0], playerName)
       }
       setInput('')
+      if (drafts.includes(submittedText)) {
+        const next = drafts.filter(d => d !== submittedText)
+        setDrafts(next)
+        saveDrafts(roomId, next)
+      }
     } catch {
       setError('Lỗi gửi dữ liệu. Thử lại!')
     } finally {
@@ -296,8 +335,35 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
         )}
       </AnimatePresence>
 
+      {/* Drafts dropdown */}
+      <AnimatePresence>
+        {showDrafts && drafts.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            style={{ padding: '8px 24px', borderTop: '1px solid var(--mantine-color-dark-6)', maxHeight: 160, overflowY: 'auto' }}
+          >
+            <Group gap={4} mb={6}>
+              <Bookmark size={12} color="var(--mantine-color-yellow-5)" />
+              <Text size="xs" c="dimmed">Bản nháp ({drafts.length})</Text>
+            </Group>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {drafts.map((d, i) => (
+                <Group key={i} gap={6} style={{ background: 'var(--mantine-color-dark-6)', borderRadius: 10, padding: '6px 12px', cursor: 'pointer' }}>
+                  <Text size="sm" style={{ flex: 1 }} onClick={() => handleLoadDraft(d)} lineClamp={1}>{d}</Text>
+                  <ActionIcon variant="subtle" size="xs" color="red" onClick={() => handleRemoveDraft(d)}>
+                    <X size={12} />
+                  </ActionIcon>
+                </Group>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Input */}
-      <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 12, padding: 20, borderTop: '1px solid var(--mantine-color-dark-6)', backdropFilter: 'blur(20px)', alignItems: 'flex-end' }} className="safe-bottom">
+      <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 8, padding: 20, borderTop: '1px solid var(--mantine-color-dark-6)', backdropFilter: 'blur(20px)', alignItems: 'flex-end' }} className="safe-bottom">
         <Textarea
           value={input}
           onChange={e => setInput(e.target.value)}
@@ -319,6 +385,37 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
             }
           }}
         />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: isMulti ? 22 : 0 }}>
+          <Tooltip label={drafts.length > 0 ? `Nháp (${drafts.length})` : 'Chưa có nháp'}>
+            <ActionIcon
+              variant="subtle"
+              size={36}
+              radius="xl"
+              color={drafts.length > 0 ? 'yellow' : 'gray'}
+              onClick={() => drafts.length > 0 ? setShowDrafts(v => !v) : handleSaveDraft()}
+              disabled={drafts.length === 0 && !input.trim()}
+            >
+              {drafts.length > 0
+                ? <ChevronUp size={18} style={{ transform: showDrafts ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+                : <Bookmark size={18} />
+              }
+            </ActionIcon>
+          </Tooltip>
+          {input.trim() && (
+            <Tooltip label="Lưu nháp">
+              <ActionIcon
+                variant="subtle"
+                size={36}
+                radius="xl"
+                color="yellow"
+                onClick={handleSaveDraft}
+                disabled={!input.trim() || drafts.includes(input.trim())}
+              >
+                <Bookmark size={18} />
+              </ActionIcon>
+            </Tooltip>
+          )}
+        </div>
         <ActionIcon
           type="submit"
           variant="gradient"
