@@ -68,6 +68,7 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
 
   const [particles, setParticles] = useState<{ id: number; x: number; y: number; emoji: string }[]>([])
   const [bombPhase, setBombPhase] = useState<'idle' | 'flying' | 'exploding'>('idle')
+  const [flyingEmoji, setFlyingEmoji] = useState<string | null>(null)
   const particleIdRef = useRef(0)
 
   function burstParticles(cx: number, cy: number, emoji: string, count: number) {
@@ -88,16 +89,30 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
     setBombPhase('flying')
     setTimeout(() => {
       setBombPhase('exploding')
-      const cx = window.innerWidth / 2
-      const cy = window.innerHeight / 2
-      burstParticles(cx, cy, '💣', 25)
-      setTimeout(() => setBombPhase('idle'), 1800)
+      setTimeout(() => setBombPhase('idle'), 1000)
     }, 1000)
+  }
+
+  function triggerFlyingSpin(emoji: string) {
+    if (flyingEmoji) return
+    setFlyingEmoji(emoji)
+    setTimeout(() => setFlyingEmoji(null), 2500)
   }
 
   function handleReaction(e: React.MouseEvent, emoji: string) {
     if (emoji === '💣') {
       triggerBomb()
+    } else if (emoji === '❤️') {
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      for (let i = 0; i < 15; i++) {
+        setTimeout(() => {
+          const cx = vw * 0.1 + Math.random() * vw * 0.8
+          burstParticles(cx, vh + 20, emoji, 1)
+        }, i * 80)
+      }
+    } else if (emoji === '🐄' || emoji === '🍉') {
+      triggerFlyingSpin(emoji)
     } else {
       const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
       const cx = rect.left + rect.width / 2
@@ -114,8 +129,21 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
         triggerBomb()
         return
       }
+      if (r.emoji === '🐄' || r.emoji === '🍉') {
+        triggerFlyingSpin(r.emoji)
+        return
+      }
       const vw = window.innerWidth
       const vh = window.innerHeight
+      if (r.emoji === '❤️') {
+        for (let i = 0; i < 15; i++) {
+          setTimeout(() => {
+            const cx = vw * 0.1 + Math.random() * vw * 0.8
+            burstParticles(cx, vh + 20, r.emoji, 1)
+          }, i * 80)
+        }
+        return
+      }
       const cx = vw * 0.3 + Math.random() * vw * 0.4
       const cy = vh * 0.3 + Math.random() * vh * 0.3
       burstParticles(cx, cy, r.emoji, 15)
@@ -367,6 +395,13 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
           {bombPhase === 'exploding' && (
             <span className="bomb-flash" style={{ fontSize: 120 }}>💥</span>
           )}
+        </div>
+      )}
+
+      {/* Flying spin emoji (cow/watermelon) */}
+      {flyingEmoji && (
+        <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <span className="emoji-fly-spin" style={{ fontSize: 80 }}>{flyingEmoji}</span>
         </div>
       )}
 
