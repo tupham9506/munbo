@@ -259,7 +259,7 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
       )}
 
       {/* Word list */}
-      <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '16px 16px' }}>
+      <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '28px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
         {words.length === 0 && connected && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 80, opacity: 0.5 }}>
             <div style={{ width: 80, height: 80, borderRadius: 20, background: 'var(--mantine-color-dark-6)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 20 }}>
@@ -277,29 +277,33 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
           </div>
         )}
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 3 }}>
-          <AnimatePresence>
-            {words.map((w, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, scale: 0.8 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                style={{
-                  padding: '6px 12px',
-                  borderRadius: 4,
-                  background: isMine(w) ? '#1e40af' : '#3b82f6',
+        <AnimatePresence>
+          {words.map((w, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, y: 12, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+              style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexDirection: isMine(w) ? 'row-reverse' : 'row' }}
+            >
+              <div style={{
+                maxWidth: '70%', padding: '10px 18px', borderRadius: 18,
+                ...(isMine(w) ? {
+                  background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
                   color: 'white',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text fw={700} size="sm" style={{ lineHeight: 1.2 }}>{w.word}</Text>
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
+                  borderBottomRightRadius: 6,
+                  boxShadow: '0 4px 16px rgba(59,130,246,0.2)',
+                } : {
+                  background: 'var(--mantine-color-dark-6)',
+                  borderBottomLeftRadius: 6,
+                }),
+              }}>
+                <Text fw={600} size="md">{w.word}</Text>
+              </div>
+              <Text size="xs" c="dimmed" mb={4}>{w.player}</Text>
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
 
       {/* Error / Duplicate */}
