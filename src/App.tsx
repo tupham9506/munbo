@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { ActionIcon } from '@mantine/core'
 import { ChevronLeft } from 'lucide-react'
+import Snow from './components/Snow'
 import Home from './pages/Home'
 import JoinRoom from './pages/JoinRoom'
 import TuLayGame from './pages/TuLayGame'
@@ -31,26 +32,26 @@ export default function App() {
   }, [])
 
   if (page.name === 'home') {
-    return <Home onSelectGame={(game) => setPage({ name: 'join', game })} />
+    return (<><Snow /><Home onSelectGame={(game) => setPage({ name: 'join', game })} /></>)
   }
 
   if (page.name === 'join') {
     return (
-      <JoinRoom
+      <><Snow /><JoinRoom
         onJoin={(roomId, playerName) => setPage({ name: 'play', game: page.game, roomId, playerName })}
         onBack={() => setPage({ name: 'home' })}
-      />
+      /></>
     )
   }
 
   return (
-    <div className="relative max-w-2xl mx-auto">
+    <><Snow /><div className="relative max-w-2xl mx-auto">
       <div style={{ position: 'absolute', top: 16, left: 16, zIndex: 20 }}>
         <ActionIcon variant="subtle" size="lg" onClick={() => setPage({ name: 'home' })}>
           <ChevronLeft size={20} />
         </ActionIcon>
       </div>
       <TuLayGame roomId={page.roomId} playerName={page.playerName} />
-    </div>
+    </div></>
   )
 }

@@ -110,9 +110,19 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
 
   const parsed = parseWords(input)
   const isMulti = parsed.length > 1
-  const isDuplicate = !isMulti && parsed.length === 1 && words.some(w => w.word.toLowerCase() === parsed[0].toLowerCase())
+  const isDuplicateRaw = !isMulti && parsed.length === 1 && words.some(w => w.word.toLowerCase() === parsed[0].toLowerCase())
 
-  const currentQuery = input.split(/[,\n]/).pop()?.trim().toLowerCase() || ''
+  const [isDuplicate, setIsDuplicate] = useState(false)
+  useEffect(() => {
+    if (!isDuplicateRaw) {
+      setIsDuplicate(false)
+      return
+    }
+    const timer = setTimeout(() => setIsDuplicate(true), 600)
+    return () => clearTimeout(timer)
+  }, [isDuplicateRaw, input])
+
+  const currentQuery = input.split(/[,\n]/).pop()?.trimStart().toLowerCase() || ''
   const suggestions = useMemo(() => {
     if (!currentQuery || currentQuery.length < 1) return []
     return words
@@ -156,7 +166,7 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
           setError(`Đã bỏ qua ${skipped.length} từ trùng: ${skipped.join(', ')}`)
         }
       } else {
-        if (isDuplicate) return
+        if (isDuplicateRaw) return
         await addWord(roomId, parsed[0], playerName)
       }
       setInput('')
@@ -249,7 +259,7 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
       )}
 
       {/* Word list */}
-      <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '28px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '16px 16px' }}>
         {words.length === 0 && connected && (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 80, opacity: 0.5 }}>
             <div style={{ width: 80, height: 80, borderRadius: 20, background: 'var(--mantine-color-dark-6)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 20 }}>
@@ -267,33 +277,35 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
           </div>
         )}
 
-        <AnimatePresence>
-          {words.map((w, i) => (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, y: 12, scale: 0.95 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 25 }}
-              style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexDirection: isMine(w) ? 'row-reverse' : 'row' }}
-            >
-              <div style={{
-                maxWidth: '70%', padding: '10px 18px', borderRadius: 18,
-                ...(isMine(w) ? {
-                  background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
-                  color: 'white',
-                  borderBottomRightRadius: 6,
-                  boxShadow: '0 4px 16px rgba(59,130,246,0.2)',
-                } : {
-                  background: 'var(--mantine-color-dark-6)',
-                  borderBottomLeftRadius: 6,
-                }),
-              }}>
-                <Text fw={600} size="md">{w.word}</Text>
-              </div>
-              <Text size="xs" c="dimmed" mb={4}>{w.player}</Text>
-            </motion.div>
-          ))}
-        </AnimatePresence>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <AnimatePresence>
+            {words.map((w, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, x: -20 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ type: 'spring', stiffness: 400, damping: 25 }}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 6,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  ...(isMine(w) ? {
+                    background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
+                    color: 'white',
+                    boxShadow: '0 2px 8px rgba(59,130,246,0.25)',
+                  } : {
+                    background: 'var(--mantine-color-dark-6)',
+                  }),
+                }}
+              >
+                <Text fw={700} size="sm">{w.word}</Text>
+                <Text size="xs" c={isMine(w) ? 'rgba(255,255,255,0.6)' : 'dimmed'}>{w.player}</Text>
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
       </div>
 
       {/* Error / Duplicate */}
