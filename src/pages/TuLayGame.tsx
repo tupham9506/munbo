@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addWord, addWords, onRoomWords, type WordEntry } from '../services/firebase'
 import { ActionIcon, Badge, Button, Group, Loader, Text, Textarea, Tooltip } from '@mantine/core'
-import { Bell, BellOff, Copy, Check, Users, SendHorizontal, Type, Bookmark, ChevronUp, X } from 'lucide-react'
+import { Bell, BellOff, Copy, Check, Users, SendHorizontal, Type, Bookmark, ChevronUp, X, Heart } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 let swRegistration: ServiceWorkerRegistration | null = null
@@ -65,6 +65,25 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
   const [showDrafts, setShowDrafts] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const prevCountRef = useRef(0)
+
+  const [particles, setParticles] = useState<{ id: number; x: number; y: number; emoji: string }[]>([])
+  const particleIdRef = useRef(0)
+
+  function spawnReaction(e: React.MouseEvent, emoji: string, count: number) {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const cx = rect.left + rect.width / 2
+    const cy = rect.top + rect.height / 2
+    const batch = Array.from({ length: count }, () => ({
+      id: particleIdRef.current++,
+      x: cx + (Math.random() - 0.5) * 20,
+      y: cy + (Math.random() - 0.5) * 20,
+      emoji,
+    }))
+    setParticles(prev => [...prev, ...batch])
+    setTimeout(() => {
+      setParticles(prev => prev.filter(p => !batch.some(b => b.id === p.id)))
+    }, 1500)
+  }
 
   useEffect(() => {
     registerSW()
@@ -286,25 +305,53 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
               transition={{ type: 'spring', stiffness: 300, damping: 25 }}
               style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexDirection: isMine(w) ? 'row-reverse' : 'row' }}
             >
-              <div style={{
-                maxWidth: '70%', padding: '10px 18px', borderRadius: 18,
-                ...(isMine(w) ? {
-                  background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
-                  color: 'white',
-                  borderBottomRightRadius: 6,
-                  boxShadow: '0 4px 16px rgba(59,130,246,0.2)',
-                } : {
-                  background: 'var(--mantine-color-dark-6)',
-                  borderBottomLeftRadius: 6,
-                }),
-              }}>
-                <Text fw={600} size="md">{w.word}</Text>
+              <div style={{ position: 'relative' }}>
+                <div style={{
+                  maxWidth: '70%', padding: '10px 18px', borderRadius: 18,
+                  ...(isMine(w) ? {
+                    background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
+                    color: 'white',
+                    borderBottomRightRadius: 6,
+                    boxShadow: '0 4px 16px rgba(59,130,246,0.2)',
+                  } : {
+                    background: 'var(--mantine-color-dark-6)',
+                    borderBottomLeftRadius: 6,
+                  }),
+                }}>
+                  <Text fw={600} size="md">{w.word}</Text>
+                </div>
+                <div style={{ display: 'flex', gap: 2, marginTop: 4, justifyContent: isMine(w) ? 'flex-end' : 'flex-start' }}>
+                  <button onClick={(e) => spawnReaction(e, '❤️', 10)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, padding: '2px 4px', borderRadius: 8, opacity: 0.5, transition: 'opacity 0.2s' }} onMouseEnter={e => (e.currentTarget.style.opacity = '1')} onMouseLeave={e => (e.currentTarget.style.opacity = '0.5')}>❤️</button>
+                  <button onClick={(e) => spawnReaction(e, '💣', 12)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, padding: '2px 4px', borderRadius: 8, opacity: 0.5, transition: 'opacity 0.2s' }} onMouseEnter={e => (e.currentTarget.style.opacity = '1')} onMouseLeave={e => (e.currentTarget.style.opacity = '0.5')}>💣</button>
+                </div>
               </div>
               <Text size="xs" c="dimmed" mb={4}>{w.player}</Text>
             </motion.div>
           ))}
         </AnimatePresence>
       </div>
+
+      {/* Reaction particles */}
+      {particles.length > 0 && (
+        <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 9999 }}>
+          {particles.map(p => (
+            <span
+              key={p.id}
+              className="reaction-particle"
+              style={{
+                position: 'absolute',
+                left: p.x,
+                top: p.y,
+                fontSize: p.emoji === '💣' ? 28 : 22,
+                '--dx': `${(Math.random() - 0.5) * 200}px`,
+                '--dy': `${-80 - Math.random() * 120}px`,
+              } as React.CSSProperties}
+            >
+              {p.emoji === '💣' ? '💥' : p.emoji}
+            </span>
+          ))}
+        </div>
+      )}
 
       {/* Error / Duplicate */}
       <AnimatePresence>

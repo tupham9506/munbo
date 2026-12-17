@@ -118,3 +118,15 @@ body {
   z-index: 9999;
   animation: cow-orbit 3s linear infinite;
 }
+
+/* Reaction particles */
+@keyframes reaction-burst {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  50% { transform: translate(var(--dx), var(--dy)) scale(1.3); opacity: 0.8; }
+  100% { transform: translate(var(--dx), calc(var(--dy) - 40px)) scale(0.5); opacity: 0; }
+}
+
+.reaction-particle {
+  animation: reaction-burst 1.2s ease-out forwards;
+  pointer-events: none;
+}
