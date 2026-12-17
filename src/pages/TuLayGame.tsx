@@ -66,41 +66,59 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
   const listRef = useRef<HTMLDivElement>(null)
   const prevCountRef = useRef(0)
 
-  const [particles, setParticles] = useState<{ id: number; x: number; y: number; emoji: string; big?: boolean }[]>([])
+  const [particles, setParticles] = useState<{ id: number; x: number; y: number; emoji: string }[]>([])
+  const [bombPhase, setBombPhase] = useState<'idle' | 'flying' | 'exploding'>('idle')
   const particleIdRef = useRef(0)
 
-  function burstParticles(cx: number, cy: number, emoji: string, count: number, big?: boolean) {
+  function burstParticles(cx: number, cy: number, emoji: string, count: number) {
     const batch = Array.from({ length: count }, () => ({
       id: particleIdRef.current++,
       x: cx + (Math.random() - 0.5) * 30,
       y: cy + (Math.random() - 0.5) * 30,
       emoji,
-      big,
     }))
     setParticles(prev => [...prev, ...batch])
     setTimeout(() => {
       setParticles(prev => prev.filter(p => !batch.some(b => b.id === p.id)))
-    }, big ? 2000 : 1500)
+    }, 1800)
+  }
+
+  function triggerBomb() {
+    if (bombPhase !== 'idle') return
+    setBombPhase('flying')
+    setTimeout(() => {
+      setBombPhase('exploding')
+      const cx = window.innerWidth / 2
+      const cy = window.innerHeight / 2
+      burstParticles(cx, cy, '💣', 25)
+      setTimeout(() => setBombPhase('idle'), 1800)
+    }, 1000)
   }
 
   function handleReaction(e: React.MouseEvent, emoji: string) {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const cx = rect.left + rect.width / 2
-    const cy = rect.top + rect.height / 2
-    const count = emoji === '💣' ? 20 : 10
-    burstParticles(cx, cy, emoji, count, emoji === '💣')
+    if (emoji === '💣') {
+      triggerBomb()
+    } else {
+      const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+      const cx = rect.left + rect.width / 2
+      const cy = rect.top + rect.height / 2
+      burstParticles(cx, cy, emoji, 10)
+    }
     sendReaction(roomId, emoji, playerName)
   }
 
   useEffect(() => {
     const unsub = onReaction(roomId, (r) => {
       if (r.player === playerName) return
+      if (r.emoji === '💣') {
+        triggerBomb()
+        return
+      }
       const vw = window.innerWidth
       const vh = window.innerHeight
       const cx = vw * 0.3 + Math.random() * vw * 0.4
       const cy = vh * 0.3 + Math.random() * vh * 0.3
-      const count = r.emoji === '💣' ? 25 : 15
-      burstParticles(cx, cy, r.emoji, count, r.emoji === '💣')
+      burstParticles(cx, cy, r.emoji, 15)
     })
     return unsub
   }, [roomId, playerName])
@@ -340,12 +358,23 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
         </AnimatePresence>
       </div>
 
+      {/* Bomb animation */}
+      {bombPhase !== 'idle' && (
+        <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 10000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {bombPhase === 'flying' && (
+            <span className="bomb-fly" style={{ fontSize: 64 }}>💣</span>
+          )}
+          {bombPhase === 'exploding' && (
+            <span className="bomb-flash" style={{ fontSize: 120 }}>💥</span>
+          )}
+        </div>
+      )}
+
       {/* Reaction particles */}
       {particles.length > 0 && (
         <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 9999 }}>
           {particles.map(p => {
             const isBomb = p.emoji === '💣'
-            const spread = isBomb ? 300 : 200
             return (
               <span
                 key={p.id}
@@ -355,8 +384,9 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
                   left: p.x,
                   top: p.y,
                   fontSize: isBomb ? 36 : 22,
-                  '--dx': `${(Math.random() - 0.5) * spread}px`,
-                  '--dy': `${(Math.random() - 0.5) * spread}px`,
+                  '--dx': `${(Math.random() - 0.5) * (isBomb ? 300 : 80)}px`,
+                  '--dy': `${(Math.random() - 0.5) * 300}px`,
+                  '--extra-y': `${Math.random() * 150}px`,
                 } as React.CSSProperties}
               >
                 {isBomb ? '💥' : p.emoji}
@@ -456,6 +486,28 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
             style={{ fontSize: 18 }}
           >
             💣
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Thả dưa">
+          <ActionIcon
+            variant="subtle"
+            size={36}
+            radius="xl"
+            onClick={(e) => handleReaction(e as unknown as React.MouseEvent, '🍉')}
+            style={{ fontSize: 18 }}
+          >
+            🍉
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Thả bò">
+          <ActionIcon
+            variant="subtle"
+            size={36}
+            radius="xl"
+            onClick={(e) => handleReaction(e as unknown as React.MouseEvent, '🐄')}
+            style={{ fontSize: 18 }}
+          >
+            🐄
           </ActionIcon>
         </Tooltip>
         <div style={{ flex: 1 }} />
