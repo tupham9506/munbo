@@ -1,8 +1,44 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addWord, addWords, onRoomWords, type WordEntry } from '../services/firebase'
 import { ActionIcon, Badge, Group, Loader, Text, Textarea, Tooltip } from '@mantine/core'
-import { Copy, Check, Users, SendHorizontal, Type } from 'lucide-react'
+import { Bell, BellOff, Copy, Check, Users, SendHorizontal, Type } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+
+let swRegistration: ServiceWorkerRegistration | null = null
+
+async function registerSW() {
+  if ('serviceWorker' in navigator) {
+    try {
+      swRegistration = await navigator.serviceWorker.register('/munbo/sw.js')
+    } catch { /* ignore */ }
+  }
+}
+
+async function requestNotifPermission(): Promise<boolean> {
+  if (!('Notification' in window)) return false
+  if (Notification.permission === 'granted') return true
+  if (Notification.permission === 'default') {
+    const result = await Notification.requestPermission()
+    return result === 'granted'
+  }
+  return false
+}
+
+function showNotif(title: string, body: string) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return
+  if (swRegistration) {
+    swRegistration.showNotification(title, {
+      body,
+      icon: '/munbo/favicon.svg',
+      badge: '/munbo/favicon.svg',
+      tag: 'munbo-word',
+      renotify: true,
+      vibrate: [200, 100, 200],
+    })
+  } else {
+    new Notification(title, { body, icon: '/munbo/favicon.svg' })
+  }
+}
 
 export default function TuLayGame({ roomId, playerName }: { roomId: string; playerName: string }) {
   const [words, setWords] = useState<WordEntry[]>([])
@@ -11,15 +47,42 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
   const [error, setError] = useState('')
   const [connected, setConnected] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [notifOn, setNotifOn] = useState(true)
   const listRef = useRef<HTMLDivElement>(null)
+  const prevCountRef = useRef(0)
+
+  useEffect(() => {
+    registerSW()
+    requestNotifPermission()
+  }, [])
+
+  const toggleNotif = useCallback(async () => {
+    if (!notifOn) {
+      const granted = await requestNotifPermission()
+      if (!granted) return
+    }
+    setNotifOn(v => !v)
+  }, [notifOn])
 
   useEffect(() => {
     const unsubscribe = onRoomWords(roomId, (data) => {
+      if (notifOn && prevCountRef.current > 0 && data.length > prevCountRef.current) {
+        const newWords = data.slice(prevCountRef.current)
+        const others = newWords.filter(w => w.player !== playerName)
+        if (others.length > 0) {
+          const last = others[others.length - 1]
+          showNotif(
+            `${last.player} đã thêm từ`,
+            others.length === 1 ? last.word : `${others.map(w => w.word).join(', ')}`
+          )
+        }
+      }
+      prevCountRef.current = data.length
       setWords(data)
       setConnected(true)
     })
     return unsubscribe
-  }, [roomId])
+  }, [roomId, playerName, notifOn])
 
   useEffect(() => {
     if (listRef.current) {
@@ -110,6 +173,11 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
             <Badge variant="gradient" gradient={{ from: 'blue', to: 'cyan' }} style={{ fontFamily: 'monospace', fontWeight: 700 }}>
               {words.length}
             </Badge>
+            <Tooltip label={notifOn ? 'Tắt thông báo' : 'Bật thông báo'}>
+              <ActionIcon variant="subtle" size="sm" onClick={toggleNotif} color={notifOn ? 'blue' : 'gray'}>
+                {notifOn ? <Bell size={16} /> : <BellOff size={16} />}
+              </ActionIcon>
+            </Tooltip>
             <div style={{
               width: 10, height: 10, borderRadius: '50%',
               background: connected ? 'var(--mantine-color-green-5)' : 'var(--mantine-color-dark-4)',
