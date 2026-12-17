@@ -16,9 +16,6 @@ export default function JoinRoom({ onJoin, onBack }: JoinRoomProps) {
   function handleJoin(e: React.FormEvent) {
     e.preventDefault()
     if (!roomId.trim() || !playerName.trim()) return
-    if ('Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission()
-    }
     localStorage.setItem('player_name', playerName.trim())
     onJoin(roomId.trim().toLowerCase(), playerName.trim())
   }

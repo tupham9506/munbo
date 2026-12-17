@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addWord, addWords, onRoomWords, type WordEntry } from '../services/firebase'
-import { ActionIcon, Badge, Group, Loader, Text, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Group, Loader, Text, Textarea, Tooltip } from '@mantine/core'
 import { Bell, BellOff, Copy, Check, Users, SendHorizontal, Type } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 
@@ -47,6 +47,9 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
   const [connected, setConnected] = useState(false)
   const [copied, setCopied] = useState(false)
   const [notifOn, setNotifOn] = useState(true)
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission>(
+    'Notification' in window ? Notification.permission : 'denied'
+  )
   const listRef = useRef<HTMLDivElement>(null)
   const prevCountRef = useRef(0)
 
@@ -184,6 +187,27 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
           </Group>
         </Group>
       </div>
+
+      {/* Notification permission banner */}
+      {notifPerm === 'default' && (
+        <div style={{ padding: '12px 24px', background: 'linear-gradient(135deg, rgba(59,130,246,0.15), rgba(14,165,233,0.15))', borderBottom: '1px solid var(--mantine-color-dark-6)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <Group gap={8}>
+            <Bell size={16} color="var(--mantine-color-blue-4)" />
+            <Text size="sm">Bật thông báo để biết khi có người gõ từ mới</Text>
+          </Group>
+          <Button
+            size="xs"
+            variant="gradient"
+            gradient={{ from: 'blue', to: 'cyan' }}
+            onClick={async () => {
+              const result = await Notification.requestPermission()
+              setNotifPerm(result)
+            }}
+          >
+            Cho phép
+          </Button>
+        </div>
+      )}
 
       {/* Word list */}
       <div ref={listRef} style={{ flex: 1, overflowY: 'auto', padding: '28px 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
