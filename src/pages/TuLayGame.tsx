@@ -52,7 +52,6 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
 
   useEffect(() => {
     registerSW()
-    requestNotifPermission()
   }, [])
 
   const toggleNotif = useCallback(async () => {
