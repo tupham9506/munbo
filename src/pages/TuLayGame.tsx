@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { addWord, addWords, onRoomWords, type WordEntry } from '../services/firebase'
+import { addWord, addWords, onRoomWords, sendReaction, onReaction, type WordEntry } from '../services/firebase'
 import { ActionIcon, Badge, Button, Group, Loader, Text, Textarea, Tooltip } from '@mantine/core'
 import { Bell, BellOff, Copy, Check, Users, SendHorizontal, Type, Bookmark, ChevronUp, X } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -66,24 +66,44 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
   const listRef = useRef<HTMLDivElement>(null)
   const prevCountRef = useRef(0)
 
-  const [particles, setParticles] = useState<{ id: number; x: number; y: number; emoji: string }[]>([])
+  const [particles, setParticles] = useState<{ id: number; x: number; y: number; emoji: string; big?: boolean }[]>([])
   const particleIdRef = useRef(0)
 
-  function spawnReaction(e: React.MouseEvent, emoji: string, count: number) {
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const cx = rect.left + rect.width / 2
-    const cy = rect.top + rect.height / 2
+  function burstParticles(cx: number, cy: number, emoji: string, count: number, big?: boolean) {
     const batch = Array.from({ length: count }, () => ({
       id: particleIdRef.current++,
-      x: cx + (Math.random() - 0.5) * 20,
-      y: cy + (Math.random() - 0.5) * 20,
+      x: cx + (Math.random() - 0.5) * 30,
+      y: cy + (Math.random() - 0.5) * 30,
       emoji,
+      big,
     }))
     setParticles(prev => [...prev, ...batch])
     setTimeout(() => {
       setParticles(prev => prev.filter(p => !batch.some(b => b.id === p.id)))
-    }, 1500)
+    }, big ? 2000 : 1500)
   }
+
+  function handleReaction(e: React.MouseEvent, emoji: string) {
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const cx = rect.left + rect.width / 2
+    const cy = rect.top + rect.height / 2
+    const count = emoji === '💣' ? 20 : 10
+    burstParticles(cx, cy, emoji, count, emoji === '💣')
+    sendReaction(roomId, emoji, playerName)
+  }
+
+  useEffect(() => {
+    const unsub = onReaction(roomId, (r) => {
+      if (r.player === playerName) return
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const cx = vw * 0.3 + Math.random() * vw * 0.4
+      const cy = vh * 0.3 + Math.random() * vh * 0.3
+      const count = r.emoji === '💣' ? 25 : 15
+      burstParticles(cx, cy, r.emoji, count, r.emoji === '💣')
+    })
+    return unsub
+  }, [roomId, playerName])
 
   useEffect(() => {
     registerSW()
@@ -247,11 +267,6 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
                 {notifOn ? <Bell size={16} /> : <BellOff size={16} />}
               </ActionIcon>
             </Tooltip>
-            <div style={{
-              width: 10, height: 10, borderRadius: '50%',
-              background: connected ? 'var(--mantine-color-green-5)' : 'var(--mantine-color-dark-4)',
-              boxShadow: connected ? '0 0 8px var(--mantine-color-green-5)' : 'none',
-            }} />
           </Group>
         </Group>
       </div>
@@ -305,27 +320,21 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
               transition={{ type: 'spring', stiffness: 300, damping: 25 }}
               style={{ display: 'flex', alignItems: 'flex-end', gap: 10, flexDirection: isMine(w) ? 'row-reverse' : 'row' }}
             >
-              <div style={{ position: 'relative' }}>
-                <div style={{
-                  maxWidth: '70%', padding: '10px 18px', borderRadius: 18,
-                  ...(isMine(w) ? {
-                    background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
-                    color: 'white',
-                    borderBottomRightRadius: 6,
-                    boxShadow: '0 4px 16px rgba(59,130,246,0.2)',
-                  } : {
-                    background: 'var(--mantine-color-dark-6)',
-                    borderBottomLeftRadius: 6,
-                  }),
-                }}>
-                  <Text fw={600} size="md">{w.word}</Text>
-                </div>
-                <div style={{ display: 'flex', gap: 2, marginTop: 4, justifyContent: isMine(w) ? 'flex-end' : 'flex-start' }}>
-                  <button onClick={(e) => spawnReaction(e, '❤️', 10)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, padding: '2px 4px', borderRadius: 8, opacity: 0.5, transition: 'opacity 0.2s' }} onMouseEnter={e => (e.currentTarget.style.opacity = '1')} onMouseLeave={e => (e.currentTarget.style.opacity = '0.5')}>❤️</button>
-                  <button onClick={(e) => spawnReaction(e, '💣', 12)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, padding: '2px 4px', borderRadius: 8, opacity: 0.5, transition: 'opacity 0.2s' }} onMouseEnter={e => (e.currentTarget.style.opacity = '1')} onMouseLeave={e => (e.currentTarget.style.opacity = '0.5')}>💣</button>
-                </div>
+              <div style={{
+                maxWidth: '70%', padding: '10px 18px', borderRadius: 18,
+                ...(isMine(w) ? {
+                  background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
+                  color: 'white',
+                  borderBottomRightRadius: 6,
+                  boxShadow: '0 4px 16px rgba(59,130,246,0.2)',
+                } : {
+                  background: 'var(--mantine-color-dark-6)',
+                  borderBottomLeftRadius: 6,
+                }),
+              }}>
+                <Text fw={600} size="md">{w.word}</Text>
               </div>
-              <Text size="xs" c="dimmed" mb={4}>{w.player}</Text>
+              <Text size="xs" c="dimmed" mb={4} style={{ flexShrink: 0 }}>{w.player}</Text>
             </motion.div>
           ))}
         </AnimatePresence>
@@ -334,22 +343,26 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
       {/* Reaction particles */}
       {particles.length > 0 && (
         <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 9999 }}>
-          {particles.map(p => (
-            <span
-              key={p.id}
-              className="reaction-particle"
-              style={{
-                position: 'absolute',
-                left: p.x,
-                top: p.y,
-                fontSize: p.emoji === '💣' ? 28 : 22,
-                '--dx': `${(Math.random() - 0.5) * 200}px`,
-                '--dy': `${-80 - Math.random() * 120}px`,
-              } as React.CSSProperties}
-            >
-              {p.emoji === '💣' ? '💥' : p.emoji}
-            </span>
-          ))}
+          {particles.map(p => {
+            const isBomb = p.emoji === '💣'
+            const spread = isBomb ? 300 : 200
+            return (
+              <span
+                key={p.id}
+                className={isBomb ? 'reaction-particle-bomb' : 'reaction-particle'}
+                style={{
+                  position: 'absolute',
+                  left: p.x,
+                  top: p.y,
+                  fontSize: isBomb ? 36 : 22,
+                  '--dx': `${(Math.random() - 0.5) * spread}px`,
+                  '--dy': `${(Math.random() - 0.5) * spread}px`,
+                } as React.CSSProperties}
+              >
+                {isBomb ? '💥' : p.emoji}
+              </span>
+            )
+          })}
         </div>
       )}
 
@@ -419,8 +432,52 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
         )}
       </AnimatePresence>
 
+      {/* Reactions bar */}
+      <div style={{ display: 'flex', gap: 8, padding: '8px 20px 0', borderTop: '1px solid var(--mantine-color-dark-6)', alignItems: 'center' }}>
+        <Tooltip label="Thả tim">
+          <ActionIcon
+            variant="subtle"
+            size={36}
+            radius="xl"
+            color="red"
+            onClick={(e) => handleReaction(e as unknown as React.MouseEvent, '❤️')}
+            style={{ fontSize: 18 }}
+          >
+            ❤️
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Thả bom">
+          <ActionIcon
+            variant="subtle"
+            size={36}
+            radius="xl"
+            color="orange"
+            onClick={(e) => handleReaction(e as unknown as React.MouseEvent, '💣')}
+            style={{ fontSize: 18 }}
+          >
+            💣
+          </ActionIcon>
+        </Tooltip>
+        <div style={{ flex: 1 }} />
+        <Tooltip label={drafts.length > 0 ? `Nháp (${drafts.length})` : 'Chưa có nháp'}>
+          <ActionIcon
+            variant="subtle"
+            size={36}
+            radius="xl"
+            color={drafts.length > 0 ? 'yellow' : 'gray'}
+            onClick={() => drafts.length > 0 ? setShowDrafts(v => !v) : handleSaveDraft()}
+            disabled={drafts.length === 0 && !input.trim()}
+          >
+            {drafts.length > 0
+              ? <ChevronUp size={18} style={{ transform: showDrafts ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+              : <Bookmark size={18} />
+            }
+          </ActionIcon>
+        </Tooltip>
+      </div>
+
       {/* Input */}
-      <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 8, padding: 20, borderTop: '1px solid var(--mantine-color-dark-6)', backdropFilter: 'blur(20px)', alignItems: 'flex-end' }} className="safe-bottom">
+      <form onSubmit={handleSubmit} style={{ display: 'flex', gap: 8, padding: '8px 20px 20px', backdropFilter: 'blur(20px)', alignItems: 'flex-end' }} className="safe-bottom">
         <Textarea
           value={input}
           onChange={e => setInput(e.target.value)}
@@ -442,37 +499,21 @@ export default function TuLayGame({ roomId, playerName }: { roomId: string; play
             }
           }}
         />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: isMulti ? 22 : 0 }}>
-          <Tooltip label={drafts.length > 0 ? `Nháp (${drafts.length})` : 'Chưa có nháp'}>
+        {input.trim() && (
+          <Tooltip label="Lưu nháp">
             <ActionIcon
               variant="subtle"
               size={36}
               radius="xl"
-              color={drafts.length > 0 ? 'yellow' : 'gray'}
-              onClick={() => drafts.length > 0 ? setShowDrafts(v => !v) : handleSaveDraft()}
-              disabled={drafts.length === 0 && !input.trim()}
+              color="yellow"
+              onClick={handleSaveDraft}
+              disabled={!input.trim() || drafts.includes(input.trim())}
+              style={{ marginBottom: isMulti ? 22 : 0 }}
             >
-              {drafts.length > 0
-                ? <ChevronUp size={18} style={{ transform: showDrafts ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
-                : <Bookmark size={18} />
-              }
+              <Bookmark size={18} />
             </ActionIcon>
           </Tooltip>
-          {input.trim() && (
-            <Tooltip label="Lưu nháp">
-              <ActionIcon
-                variant="subtle"
-                size={36}
-                radius="xl"
-                color="yellow"
-                onClick={handleSaveDraft}
-                disabled={!input.trim() || drafts.includes(input.trim())}
-              >
-                <Bookmark size={18} />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </div>
+        )}
         <ActionIcon
           type="submit"
           variant="gradient"

@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app'
-import { getDatabase, ref, onValue, get, set, runTransaction, type DatabaseReference } from 'firebase/database'
+import { getDatabase, ref, push, onChildAdded, onValue, get, set, runTransaction, type DatabaseReference } from 'firebase/database'
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -72,6 +72,29 @@ export async function addWords(roomId: string, newWords: string[], player: strin
   })
 
   return { added, skipped }
+}
+
+export interface ReactionEntry {
+  emoji: string
+  player: string
+  time: number
+}
+
+export function sendReaction(roomId: string, emoji: string, player: string): void {
+  const reactRef = ref(db, `rooms/${roomId}/reactions`)
+  push(reactRef, { emoji, player, time: Date.now() })
+}
+
+export function onReaction(roomId: string, callback: (r: ReactionEntry) => void): () => void {
+  const reactRef = ref(db, `rooms/${roomId}/reactions`)
+  let initial = true
+  const unsub = onChildAdded(reactRef, (snapshot) => {
+    if (initial) return
+    const data = snapshot.val()
+    if (data) callback(data)
+  })
+  setTimeout(() => { initial = false }, 1000)
+  return unsub
 }
 
 export async function createRoom(roomId: string): Promise<void> {
