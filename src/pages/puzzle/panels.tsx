@@ -1,7 +1,32 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { ActionIcon, Badge, Group, Slider, Text } from '@mantine/core'
 import { ArrowDown, ArrowUp, ChevronLeft, RotateCcw } from 'lucide-react'
 import type { AllPuzzleParams, Role } from './types'
+
+// ── Local state hook to avoid Firebase re-render breaking iOS touch ──
+
+function useLocalState<T extends Record<string, unknown>>(
+  serverState: T,
+  onUpdate: (d: Record<string, unknown>) => void,
+) {
+  const [local, setLocal] = useState<T>(serverState)
+  const pendingRef = useRef(false)
+
+  // Sync from server only when we don't have a pending local update
+  useEffect(() => {
+    if (!pendingRef.current) setLocal(serverState)
+    pendingRef.current = false
+  }, [serverState])
+
+  const update = (patch: Record<string, unknown>) => {
+    const next = { ...local, ...patch } as T
+    setLocal(next)
+    pendingRef.current = true
+    onUpdate(patch)
+  }
+
+  return [local, update] as const
+}
 
 // ── Shared wrapper ──
 
@@ -54,12 +79,13 @@ export function MirrorPanel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { symbols, digits, lockOrder, riddles } = params
-  const { solved, inputs = [null, null, null, null] } = state || { solved: false, inputs: [null, null, null, null] }
+  const [local, sync] = useLocalState(state || { solved: false, inputs: [null, null, null, null] }, onUpdate)
+  const { solved, inputs = [null, null, null, null] } = local
 
   function set(slot: number, v: number) {
     if (solved) return
     const next = [...inputs]; next[slot] = v
-    onUpdate({ inputs: next, solved: lockOrder.every((si, i) => next[i] === digits[si]) })
+    sync({ inputs: next, solved: lockOrder.every((si, i) => next[i] === digits[si]) })
   }
 
   return (
@@ -98,7 +124,8 @@ export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { targetCells, aCells, bCells, hintA, hintB } = params
-  const { solved, cells = new Array(16).fill(false) } = state || { solved: false, cells: new Array(16).fill(false) }
+  const [local, sync] = useLocalState(state || { solved: false, cells: new Array(16).fill(false) }, onUpdate)
+  const { solved, cells = new Array(16).fill(false) } = local
   const myCells = role === 'A' ? aCells : bCells
   const myHint = role === 'A' ? hintA : hintB
   const rows = ['A', 'B', 'C', 'D']
@@ -106,7 +133,7 @@ export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
   function toggle(idx: number) {
     if (solved) return
     const next = [...cells]; next[idx] = !next[idx]
-    onUpdate({ cells: next, solved: targetCells.every(t => next[t]) && next.every((v, i) => v === targetCells.includes(i)) })
+    sync({ cells: next, solved: targetCells.every(t => next[t]) && next.every((v, i) => v === targetCells.includes(i)) })
   }
 
   return (
@@ -152,13 +179,14 @@ export function BooksPanel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { colors, titles, correctOrder } = params
-  const { solved, order = [0, 1, 2, 3, 4] } = state || { solved: false, order: [0, 1, 2, 3, 4] }
+  const [local, sync] = useLocalState(state || { solved: false, order: [0, 1, 2, 3, 4] }, onUpdate)
+  const { solved, order = [0, 1, 2, 3, 4] } = local
 
   function move(from: number, dir: -1 | 1) {
     if (solved) return
     const to = from + dir; if (to < 0 || to >= 5) return
     const next = [...order]; [next[from], next[to]] = [next[to], next[from]]
-    onUpdate({ order: next, solved: next.every((bi, i) => bi === correctOrder[i]) })
+    sync({ order: next, solved: next.every((bi, i) => bi === correctOrder[i]) })
   }
 
   return (
@@ -207,15 +235,16 @@ export function GlobePanel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { targetLat, targetLng, hintA, hintB } = params
-  const { solved, lat = 0, lng = 0 } = state || { solved: false, lat: 0, lng: 0 }
+  const [local, sync] = useLocalState(state || { solved: false, lat: 0, lng: 0 }, onUpdate)
+  const { solved, lat = 0, lng = 0 } = local
   const check = (la: number, ln: number) => Math.abs(la - targetLat) <= 2 && Math.abs(ln - targetLng) <= 2
 
   return (
     <Panel title="🌍 Quả Cầu Cổ" onBack={onBack} solved={solved}>
       <Text c="#8b8778" size="xs" mb="md">Xoay quả cầu đến tọa độ đúng. Manh mối ở nhật ký!</Text>
       {[
-        { label: 'Kinh độ (Người A)', val: lng, mine: role === 'A', max: 180, onChange: (v: number) => !solved && onUpdate({ lng: v, solved: check(lat, v) }) },
-        { label: 'Vĩ độ (Người B)', val: lat, mine: role === 'B', max: 90, onChange: (v: number) => !solved && onUpdate({ lat: v, solved: check(v, lng) }) },
+        { label: 'Kinh độ (Người A)', val: lng, mine: role === 'A', max: 180, onChange: (v: number) => !solved && sync({ lng: v, solved: check(lat, v) }) },
+        { label: 'Vĩ độ (Người B)', val: lat, mine: role === 'B', max: 90, onChange: (v: number) => !solved && sync({ lat: v, solved: check(v, lng) }) },
       ].map(({ label, val, mine, max, onChange }) => (
         <div key={label} style={{ padding: 12, borderRadius: 12, marginBottom: 8, background: mine ? 'rgba(212,168,83,0.06)' : 'rgba(255,255,255,0.02)', border: `1px solid ${mine ? 'rgba(212,168,83,0.15)' : 'rgba(255,255,255,0.04)'}` }}>
           <Group justify="space-between" mb={6}>
@@ -247,7 +276,8 @@ export function PotionPanel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { elements, colors, correctOrder, recipes, labels } = params
-  const { solved, mixed = [] } = state || { solved: false, mixed: [] }
+  const [local, sync] = useLocalState(state || { solved: false, mixed: [] }, onUpdate)
+  const { solved, mixed = [] } = local
   const [wrongFlash, setWrongFlash] = useState(false)
 
   function add(elIdx: number) {
@@ -255,10 +285,10 @@ export function PotionPanel({ role, params, state, onUpdate, onBack }: {
     const next = [...mixed, elIdx]
     if (correctOrder[next.length - 1] !== elIdx) {
       setWrongFlash(true)
-      setTimeout(() => { setWrongFlash(false); onUpdate({ mixed: [], solved: false }) }, 800)
+      setTimeout(() => { setWrongFlash(false); sync({ mixed: [], solved: false }) }, 800)
       return
     }
-    onUpdate({ mixed: next, solved: next.length === 3 && next.every((v, i) => v === correctOrder[i]) })
+    sync({ mixed: next, solved: next.length === 3 && next.every((v, i) => v === correctOrder[i]) })
   }
 
   return (
@@ -325,7 +355,8 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { wireColors, correctPorts, aClues, bClues } = params
-  const { solved, connections = [null, null, null, null] } = state || { solved: false, connections: [null, null, null, null] }
+  const [local, sync] = useLocalState(state || { solved: false, connections: [null, null, null, null] }, onUpdate)
+  const { solved, connections = [null, null, null, null] } = local
   const myClues = role === 'A' ? aClues : bClues
 
   function connect(wire: number, port: number) {
@@ -336,7 +367,7 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
       if (other !== -1) next[other] = null
       next[wire] = port
     }
-    onUpdate({ connections: next, solved: next.every((p, i) => p === correctPorts[i]) })
+    sync({ connections: next, solved: next.every((p, i) => p === correctPorts[i]) })
   }
 
   return (
@@ -383,14 +414,15 @@ export function Lock1Panel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { code: correctCode, aPositions, bPositions } = params
-  const { solved, code = ['', '', '', '', '', ''] } = state || { solved: false, code: ['', '', '', '', '', ''] }
+  const [local, sync] = useLocalState(state || { solved: false, code: ['', '', '', '', '', ''] }, onUpdate)
+  const { solved, code = ['', '', '', '', '', ''] } = local
   const myPos = role === 'A' ? aPositions : bPositions
 
   function tap(pos: number) {
     if (solved) return
     const next = [...code]; const cur = parseInt(next[pos]) || 0
     next[pos] = String(cur >= 9 ? 1 : cur + 1)
-    onUpdate({ code: next, solved: next.join('') === correctCode })
+    sync({ code: next, solved: next.join('') === correctCode })
   }
 
   return (
@@ -415,14 +447,15 @@ export function Lock2Panel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { symbols, aPositions, bPositions } = params
-  const { solved, sequence = [null, null, null, null, null, null] } = state || { solved: false, sequence: [null, null, null, null, null, null] }
+  const [local, sync] = useLocalState(state || { solved: false, sequence: [null, null, null, null, null, null] }, onUpdate)
+  const { solved, sequence = [null, null, null, null, null, null] } = local
   const myPos = role === 'A' ? aPositions : bPositions
   const mySymbols = myPos.map(i => ({ pos: i, sym: symbols[i] }))
 
   function place(slot: number, sym: string) {
     if (solved) return
     const next = [...sequence]; next[slot] = next[slot] === sym ? null : sym
-    onUpdate({ sequence: next, solved: next.every((s, i) => s === symbols[i]) })
+    sync({ sequence: next, solved: next.every((s, i) => s === symbols[i]) })
   }
 
   return (
@@ -466,14 +499,15 @@ export function ClockPanel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { hour: tH, minute: tM } = params
-  const { solved, hour = 0, minute = 0 } = state || { solved: false, hour: 0, minute: 0 }
+  const [local, sync] = useLocalState(state || { solved: false, hour: 0, minute: 0 }, onUpdate)
+  const { solved, hour = 0, minute = 0 } = local
   const check = (h: number, m: number) => h === tH && m === tM
   const minLabel = tM === 0 ? 12 : tM / 5
 
   function tapNum(n: number) {
     if (solved) return
-    if (role === 'A') onUpdate({ hour: n, solved: check(n, minute) })
-    else { const m = n * 5 === 60 ? 0 : n * 5; onUpdate({ minute: m, solved: check(hour, m) }) }
+    if (role === 'A') sync({ hour: n, solved: check(n, minute) })
+    else { const m = n * 5 === 60 ? 0 : n * 5; sync({ minute: m, solved: check(hour, m) }) }
   }
 
   const hAngle = (hour % 12) * 30 - 90
