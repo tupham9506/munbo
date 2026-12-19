@@ -36,7 +36,7 @@ function Digit({ value, symbol, onChange, disabled }: { value: number | null; sy
           width: 48, height: 58, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: value ? 'rgba(212,168,83,0.12)' : 'rgba(255,255,255,0.03)',
           border: `2px solid ${value ? 'rgba(212,168,83,0.4)' : 'rgba(255,255,255,0.1)'}`,
-          cursor: disabled ? 'default' : 'pointer', userSelect: 'none',
+          cursor: disabled ? 'default' : 'pointer', userSelect: 'none', touchAction: 'manipulation',
         }}
       >
         <Text size="1.5rem" fw={800} c={value ? '#d4a853' : '#444'}>{value || '?'}</Text>

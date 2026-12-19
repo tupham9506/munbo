@@ -291,7 +291,7 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
       <div style={{ flex: 1, overflow: 'hidden', position: 'relative', zIndex: 2, display: 'flex', flexDirection: 'column' }}>
         {/* Phaser room scene */}
         <div style={{ flex: activePanel ? '0 0 45%' : '1', transition: 'flex 0.3s', minHeight: 0 }}>
-          <PhaserGame currentRoom={currentRoom} solvedPuzzles={solvedMap} onObjectClick={handleObjectClick} />
+          <PhaserGame currentRoom={currentRoom} solvedPuzzles={solvedMap} onObjectClick={handleObjectClick} inputDisabled={!!activePanel} />
         </div>
 
         {/* Puzzle panel overlay */}
@@ -303,7 +303,7 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 40 }}
               transition={{ duration: 0.25 }}
-              style={{ flex: 1, overflow: 'auto', minHeight: 0 }}
+              style={{ flex: 1, overflow: 'auto', minHeight: 0, touchAction: 'manipulation', position: 'relative', zIndex: 5 }}
             >
               {renderPanel()}
             </motion.div>

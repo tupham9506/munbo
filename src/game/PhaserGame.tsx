@@ -9,9 +9,10 @@ interface Props {
   currentRoom: number
   solvedPuzzles: Record<string, boolean>
   onObjectClick: (id: string) => void
+  inputDisabled?: boolean
 }
 
-export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick }: Props) {
+export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick, inputDisabled }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
   const roomRef = useRef(0)
@@ -28,7 +29,7 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick }
       scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_HORIZONTALLY },
       scene: [Room1Scene, Room2Scene, Room3Scene, Room4Scene],
       autoFocus: false,
-      input: { activePointers: 2 },
+      input: { activePointers: 2, touch: { capture: false } },
     })
 
     gameRef.current = game
@@ -72,7 +73,7 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick }
   return (
     <div
       ref={containerRef}
-      style={{ width: '100%', height: '100%', minHeight: 300, maxHeight: 400, position: 'relative' }}
+      style={{ width: '100%', height: '100%', minHeight: 200, maxHeight: 400, position: 'relative', pointerEvents: inputDisabled ? 'none' : 'auto' }}
     />
   )
 }
