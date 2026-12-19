@@ -1,826 +1,632 @@
 import Phaser from 'phaser'
 
 // ═══════════════════════════════════════════════
-//  Rusty Lake–style procedural art helpers
+//  Space Station procedural art helpers
 // ═══════════════════════════════════════════════
 
-function drawWallpaper(g: Phaser.GameObjects.Graphics, w: number, _h: number, wallH: number, color: number, pattern: 'diamond' | 'stripe' | 'brick' | 'plain') {
-  g.fillStyle(color, 1)
+function drawMetalWall(g: Phaser.GameObjects.Graphics, w: number, wallH: number, tint: number) {
+  g.fillStyle(tint, 1)
   g.fillRect(0, 0, w, wallH)
-
-  if (pattern === 'diamond') {
-    g.lineStyle(0.5, 0xffffff, 0.03)
-    const sp = 24
-    for (let y = 0; y < wallH; y += sp) {
-      for (let x = 0; x < w; x += sp) {
-        g.strokeRect(x + sp / 2, y, sp * 0.7, sp * 0.7)
-      }
-    }
-  } else if (pattern === 'stripe') {
-    g.lineStyle(0.5, 0xffffff, 0.025)
-    for (let x = 0; x < w; x += 16) {
-      g.lineBetween(x, 0, x, wallH)
-    }
-  } else if (pattern === 'brick') {
-    g.lineStyle(0.5, 0xffffff, 0.04)
-    const bw = 32, bh = 14
-    for (let row = 0; row < wallH / bh; row++) {
-      const off = row % 2 === 0 ? 0 : bw / 2
-      for (let x = -bw + off; x < w + bw; x += bw) {
-        g.strokeRect(x, row * bh, bw - 1, bh - 1)
-      }
-    }
+  // Panel seams
+  g.lineStyle(0.5, 0xffffff, 0.03)
+  const pw = 60
+  for (let x = 0; x < w; x += pw) g.lineBetween(x, 0, x, wallH)
+  g.lineStyle(0.3, 0xffffff, 0.02)
+  for (let y = 0; y < wallH; y += 40) g.lineBetween(0, y, w, y)
+  // Rivets
+  g.fillStyle(0xffffff, 0.04)
+  for (let x = pw / 2; x < w; x += pw) {
+    g.fillCircle(x, 10, 2)
+    g.fillCircle(x, wallH - 10, 2)
   }
 }
 
-function drawFloor(g: Phaser.GameObjects.Graphics, w: number, h: number, floorY: number, style: 'wood' | 'tile' | 'stone') {
-  const fh = h - floorY
-
-  if (style === 'wood') {
-    g.fillStyle(0x1a1510, 0.9)
-    g.fillRect(0, floorY, w, fh)
-    g.lineStyle(0.5, 0x2a2015, 0.3)
-    const plankW = 40
-    for (let x = 0; x < w; x += plankW) {
-      g.lineBetween(x, floorY, x, h)
-    }
-    for (let y = floorY + 8; y < h; y += 20 + Math.sin(y) * 5) {
-      g.lineStyle(0.3, 0x2a2015, 0.15)
-      g.lineBetween(0, y, w, y)
-    }
-  } else if (style === 'tile') {
-    g.fillStyle(0x121218, 0.9)
-    g.fillRect(0, floorY, w, fh)
-    g.lineStyle(0.5, 0x222230, 0.4)
-    const ts = 30
-    for (let x = 0; x < w; x += ts) g.lineBetween(x, floorY, x, h)
-    for (let y = floorY; y < h; y += ts) g.lineBetween(0, y, w, y)
-  } else {
-    g.fillStyle(0x14120e, 0.9)
-    g.fillRect(0, floorY, w, fh)
-    g.lineStyle(0.3, 0x222015, 0.2)
-    for (let i = 0; i < 20; i++) {
-      const sx = Math.random() * w, sy = floorY + Math.random() * fh
-      g.strokeRect(sx, sy, 15 + Math.random() * 25, 10 + Math.random() * 15)
-    }
-  }
+function drawMetalFloor(g: Phaser.GameObjects.Graphics, w: number, h: number, floorY: number) {
+  g.fillStyle(0x0a0c12, 0.95)
+  g.fillRect(0, floorY, w, h - floorY)
+  // Grid plates
+  g.lineStyle(0.4, 0x1a2030, 0.4)
+  const gs = 24
+  for (let x = 0; x < w; x += gs) g.lineBetween(x, floorY, x, h)
+  for (let y = floorY; y < h; y += gs) g.lineBetween(0, y, w, y)
+  // Floor edge strip
+  g.fillStyle(0x334455, 0.15)
+  g.fillRect(0, floorY - 2, w, 4)
 }
 
-function drawBaseboard(g: Phaser.GameObjects.Graphics, w: number, floorY: number) {
-  g.fillStyle(0x1e1a12, 0.8)
-  g.fillRect(0, floorY - 6, w, 8)
-  g.lineStyle(0.5, 0x2a2520, 0.3)
-  g.lineBetween(0, floorY - 6, w, floorY - 6)
-  g.lineBetween(0, floorY + 2, w, floorY + 2)
+function drawNeonStrip(g: Phaser.GameObjects.Graphics, w: number, y: number, color: number, alpha = 0.3) {
+  g.fillStyle(color, alpha)
+  g.fillRect(0, y, w, 2)
+  g.fillStyle(color, alpha * 0.3)
+  g.fillRect(0, y - 4, w, 10)
 }
 
 function drawVignette(scene: Phaser.Scene, w: number, h: number) {
   const vig = scene.add.graphics()
-  vig.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.6, 0, 0, 0.6)
+  vig.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.5, 0, 0, 0.5)
   vig.fillRect(0, 0, w * 0.25, h)
-  vig.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0.6, 0.6, 0)
+  vig.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0.5, 0.5, 0)
   vig.fillRect(w * 0.75, 0, w * 0.25, h)
   vig.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.3, 0.3, 0, 0)
-  vig.fillRect(0, 0, w, h * 0.15)
-  vig.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0, 0.4, 0.4)
-  vig.fillRect(0, h * 0.85, w, h * 0.15)
+  vig.fillRect(0, 0, w, h * 0.12)
+  vig.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0, 0, 0.35, 0.35)
+  vig.fillRect(0, h * 0.88, w, h * 0.12)
   vig.setDepth(100)
 }
 
-function drawCracks(g: Phaser.GameObjects.Graphics, x: number, y: number, len: number) {
-  g.lineStyle(0.8, 0x000000, 0.15)
-  let cx = x, cy = y
-  for (let i = 0; i < 5; i++) {
-    const nx = cx + (Math.random() - 0.5) * len * 0.4
-    const ny = cy + Math.random() * len * 0.3
-    g.lineBetween(cx, cy, nx, ny)
-    cx = nx; cy = ny
-  }
-}
-
-function drawCobweb(g: Phaser.GameObjects.Graphics, x: number, y: number, size: number, flip = false) {
-  g.lineStyle(0.4, 0xffffff, 0.06)
-  const dir = flip ? -1 : 1
-  for (let i = 0; i < 5; i++) {
-    const angle = (i / 5) * Math.PI * 0.5
-    g.lineBetween(x, y, x + Math.cos(angle) * size * dir, y + Math.sin(angle) * size)
-  }
-  for (let r = 0.3; r <= 1; r += 0.35) {
-    g.beginPath()
-    for (let i = 0; i <= 5; i++) {
-      const angle = (i / 5) * Math.PI * 0.5
-      const px = x + Math.cos(angle) * size * r * dir
-      const py = y + Math.sin(angle) * size * r
-      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py)
-    }
-    g.strokePath()
-  }
-}
-
-// ── Candle with wax drips ──
-
-function addCandle(scene: Phaser.Scene, x: number, y: number, tall = false) {
-  const ch = tall ? 28 : 18
-  const g = scene.add.graphics()
-  // Holder
-  g.fillStyle(0x3a3225, 0.8)
-  g.fillRect(x - 6, y + ch / 2, 12, 4)
-  g.fillStyle(0x2a2520, 0.6)
-  g.fillCircle(x, y + ch / 2 + 4, 8)
-  // Stick
-  g.fillStyle(0xd4c8a0, 0.7)
-  g.fillRect(x - 2.5, y - ch / 2, 5, ch)
-  // Wax drips
-  g.fillStyle(0xd4c8a0, 0.4)
-  g.fillCircle(x - 3, y + 2, 2)
-  g.fillCircle(x + 2, y + 5, 1.5)
-
-  // Flame — draw at (0,0) and position with setPosition so scale works from center
-  const flameX = x
-  const flameY = y - ch / 2 - 6
-  const flame = scene.add.graphics()
-  flame.setPosition(flameX, flameY)
-  flame.fillStyle(0xffcc44, 0.8)
-  flame.fillEllipse(0, 0, 6, 10)
-  flame.fillStyle(0xffeedd, 0.5)
-  flame.fillEllipse(0, 1, 3, 6)
-
-  // Glow
-  const glow = scene.add.circle(x, flameY, tall ? 45 : 30, 0xd4a853, 0.04)
-
-  // Gentle flicker — only alpha, no scale movement
-  scene.tweens.add({
-    targets: flame, alpha: { from: 0.75, to: 1 },
-    duration: 600 + Math.random() * 400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-  })
-  scene.tweens.add({
-    targets: glow, alpha: { from: 0.03, to: 0.06 },
-    duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-  })
-}
-
-// ── Dust particles ──
-
-function addDust(scene: Phaser.Scene, w: number, h: number, count = 30) {
+function addParticles(scene: Phaser.Scene, w: number, h: number, color: number, count = 20) {
   for (let i = 0; i < count; i++) {
-    const size = Math.random() * 1.2 + 0.3
-    const dot = scene.add.circle(
-      Math.random() * w, Math.random() * h,
-      size, 0xd4a853, Math.random() * 0.08 + 0.02,
-    )
+    const size = Math.random() * 1 + 0.3
+    const dot = scene.add.circle(Math.random() * w, Math.random() * h, size, color, Math.random() * 0.06 + 0.01)
     dot.setDepth(50)
     scene.tweens.add({
-      targets: dot,
-      y: dot.y - 50 - Math.random() * 60,
-      alpha: 0,
-      duration: 6000 + Math.random() * 4000, repeat: -1,
-      delay: Math.random() * 4000,
-      onRepeat: () => { dot.x = Math.random() * w; dot.y = h + 10; dot.alpha = Math.random() * 0.08 + 0.02 },
+      targets: dot, y: dot.y - 40 - Math.random() * 50, alpha: 0,
+      duration: 5000 + Math.random() * 4000, repeat: -1, delay: Math.random() * 3000,
+      onRepeat: () => { dot.x = Math.random() * w; dot.y = h + 10; dot.alpha = Math.random() * 0.06 + 0.01 },
     })
   }
 }
 
-// ── Fog patches ──
-
-function addFog(scene: Phaser.Scene, w: number, h: number) {
-  for (let i = 0; i < 4; i++) {
-    const fogPatch = scene.add.ellipse(
-      Math.random() * w, h * 0.6 + Math.random() * h * 0.3,
-      150 + Math.random() * 200, 25 + Math.random() * 30, 0x0a0a14, 0.15,
-    )
-    fogPatch.setDepth(40)
-    scene.tweens.add({
-      targets: fogPatch,
-      alpha: { from: 0.08, to: 0.2 },
-      duration: 5000 + Math.random() * 3000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-    })
-  }
+function addAmbientGlow(scene: Phaser.Scene, x: number, y: number, color: number, r = 100) {
+  const g = scene.add.ellipse(x, y, r * 2, r * 1.5, color, 0.03)
+  g.setDepth(1)
+  scene.tweens.add({
+    targets: g, alpha: { from: 0.02, to: 0.05 },
+    duration: 3000 + Math.random() * 2000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
+  })
 }
 
-// ── Interactive object (drawn, not emoji) ──
+// ── Interactive object ──
 
 interface ObjDef {
   id: string; x: number; y: number; label: string
-  draw: (g: Phaser.GameObjects.Graphics, w: number, h: number) => void
+  draw: (g: Phaser.GameObjects.Graphics) => void
   glow?: number
 }
 
 function addObject(scene: Phaser.Scene, def: ObjDef, solved: boolean) {
-  const { x, y, label, draw, glow: glowColor = 0xd4a853 } = def
-
+  const { x, y, label, draw, glow: glowColor = 0x00d4ff } = def
   const glowBg = scene.add.circle(0, 0, 50, solved ? 0x4ade80 : glowColor, solved ? 0.1 : 0.03)
-
   const objGfx = scene.add.graphics()
-  draw(objGfx, 0, 0)
-
+  draw(objGfx)
   const labelText = scene.add.text(0, 36, label, {
-    fontSize: '11px', color: solved ? '#4ade80' : '#8b8778',
-    fontFamily: 'Inter, sans-serif',
+    fontSize: '11px', color: solved ? '#4ade80' : '#667788', fontFamily: 'Inter, sans-serif',
   }).setOrigin(0.5)
-
   let checkMark: Phaser.GameObjects.Text | null = null
-  if (solved) {
-    checkMark = scene.add.text(28, -28, '✓', { fontSize: '16px', color: '#4ade80', fontStyle: 'bold' }).setOrigin(0.5)
-  }
-
+  if (solved) checkMark = scene.add.text(28, -28, '✓', { fontSize: '16px', color: '#4ade80', fontStyle: 'bold' }).setOrigin(0.5)
   const children: Phaser.GameObjects.GameObject[] = [glowBg, objGfx, labelText]
   if (checkMark) children.push(checkMark)
-  const container = scene.add.container(x, y, children)
-  container.setDepth(10)
-
-  scene.tweens.add({
-    targets: container, y: y - 3, duration: 2500 + Math.random() * 1000,
-    yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
-  })
-
+  const container = scene.add.container(x, y, children).setDepth(10)
+  scene.tweens.add({ targets: container, y: y - 2, duration: 2500 + Math.random() * 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' })
   return container
 }
 
 // ── Object draw functions ──
 
-function drawMirror(g: Phaser.GameObjects.Graphics) {
-  // Ornate frame
-  g.lineStyle(3, 0x8b7355, 0.8)
-  g.strokeEllipse(0, -4, 44, 56)
-  g.lineStyle(1.5, 0xd4a853, 0.4)
-  g.strokeEllipse(0, -4, 38, 50)
-  // Mirror surface
-  g.fillStyle(0x334455, 0.5)
-  g.fillEllipse(0, -4, 32, 44)
-  // Reflection highlight
-  g.fillStyle(0x88aacc, 0.15)
-  g.fillEllipse(-6, -10, 10, 18)
-  // Frame ornament top
-  g.fillStyle(0xd4a853, 0.5)
-  g.fillCircle(0, -32, 4)
-  // Handle
-  g.fillStyle(0x8b7355, 0.6)
-  g.fillRect(-2, 24, 4, 10)
+function drawStarmap(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(0x0a1525, 0.7)
+  g.fillRoundedRect(-28, -22, 56, 44, 4)
+  g.lineStyle(1.5, 0x00d4ff, 0.3)
+  g.strokeRoundedRect(-28, -22, 56, 44, 4)
+  g.lineStyle(0.4, 0x00d4ff, 0.15)
+  for (let x = -20; x <= 20; x += 10) g.lineBetween(x, -18, x, 18)
+  for (let y = -18; y <= 18; y += 9) g.lineBetween(-20, y, 20, y)
+  g.fillStyle(0x00d4ff, 0.5)
+  g.fillCircle(-10, -8, 2); g.fillCircle(5, 4, 1.5); g.fillCircle(12, -12, 2)
+  g.fillCircle(-4, 10, 1); g.fillCircle(16, 8, 1.5)
+  g.lineStyle(0.3, 0x00d4ff, 0.2)
+  g.lineBetween(-10, -8, 5, 4); g.lineBetween(5, 4, 12, -12)
 }
 
-function drawPainting(g: Phaser.GameObjects.Graphics) {
-  // Frame
-  g.fillStyle(0x5a4a30, 0.8)
-  g.fillRect(-28, -24, 56, 48)
-  g.fillStyle(0x8b7355, 0.6)
-  g.fillRect(-26, -22, 52, 44)
-  // Canvas
-  g.fillStyle(0x1a2a1a, 0.7)
-  g.fillRect(-22, -18, 44, 36)
-  // Landscape scene
-  g.fillStyle(0x1a3322, 0.5)
-  g.fillTriangle(-10, 10, 5, -8, 20, 10)
-  g.fillStyle(0x2a4433, 0.4)
-  g.fillTriangle(-20, 10, -5, -4, 10, 10)
-  // Moon in painting
-  g.fillStyle(0xd4c888, 0.3)
-  g.fillCircle(14, -10, 4)
-  // Frame corners
-  g.fillStyle(0xd4a853, 0.3)
-  g.fillRect(-28, -24, 5, 5)
-  g.fillRect(23, -24, 5, 5)
-  g.fillRect(-28, 19, 5, 5)
-  g.fillRect(23, 19, 5, 5)
-}
-
-function drawBookshelf(g: Phaser.GameObjects.Graphics) {
-  // Shelf frame
-  g.fillStyle(0x3a2a1a, 0.8)
-  g.fillRect(-30, -28, 60, 56)
-  g.fillStyle(0x2a1a0a, 0.6)
-  g.fillRect(-28, -26, 56, 52)
-  // Shelves
-  g.fillStyle(0x4a3a2a, 0.7)
-  g.fillRect(-28, -8, 56, 3)
-  g.fillRect(-28, 14, 56, 3)
-  // Books row 1
-  const bookColors1 = [0x8b2020, 0x204488, 0x2a6630, 0x886620, 0x662266]
-  bookColors1.forEach((c, i) => {
-    g.fillStyle(c, 0.7)
-    g.fillRect(-25 + i * 11, -25, 9, 16)
-    g.lineStyle(0.5, 0xffffff, 0.1)
-    g.lineBetween(-25 + i * 11 + 2, -24, -25 + i * 11 + 2, -10)
-  })
-  // Books row 2
-  const bookColors2 = [0x884422, 0x224466, 0x446622, 0x664444]
-  bookColors2.forEach((c, i) => {
-    g.fillStyle(c, 0.6)
-    g.fillRect(-24 + i * 13, -6, 11, 14)
-  })
-  // Books row 3
-  g.fillStyle(0x553322, 0.5)
-  g.fillRect(-22, 18, 8, 7)
-  g.fillStyle(0x334455, 0.5)
-  g.fillRect(-10, 17, 10, 8)
-  g.fillStyle(0x442233, 0.5)
-  g.fillRect(4, 18, 7, 7)
-}
-
-function drawGlobe(g: Phaser.GameObjects.Graphics) {
-  // Stand
-  g.fillStyle(0x5a4a30, 0.7)
-  g.fillRect(-2, 16, 4, 14)
-  g.fillStyle(0x4a3a20, 0.6)
-  g.fillRect(-12, 28, 24, 3)
-  // Globe sphere
-  g.fillStyle(0x1a3344, 0.7)
-  g.fillCircle(0, 4, 18)
-  // Continents
-  g.fillStyle(0x2a5533, 0.4)
-  g.fillEllipse(-6, 0, 10, 14)
-  g.fillEllipse(8, -4, 8, 10)
-  g.fillEllipse(4, 10, 6, 6)
-  // Grid lines
-  g.lineStyle(0.4, 0x446677, 0.3)
-  g.strokeEllipse(0, 4, 36, 20)
-  g.strokeEllipse(0, 4, 24, 36)
-  g.lineBetween(-18, 4, 18, 4)
-  // Ring
-  g.lineStyle(1.5, 0x8b7355, 0.6)
-  g.strokeEllipse(0, 4, 40, 36)
-}
-
-function drawCauldron(g: Phaser.GameObjects.Graphics) {
-  // Body
-  g.fillStyle(0x2a2a2a, 0.8)
-  g.fillEllipse(0, 8, 46, 36)
-  g.fillStyle(0x1a1a1a, 0.6)
-  g.fillEllipse(0, -2, 40, 12)
-  // Rim
-  g.lineStyle(2, 0x444444, 0.6)
-  g.strokeEllipse(0, -2, 42, 14)
-  // Legs
-  g.fillStyle(0x333333, 0.7)
-  g.fillRect(-16, 22, 4, 8)
-  g.fillRect(12, 22, 4, 8)
-  // Liquid glow
-  g.fillStyle(0x33cc55, 0.2)
-  g.fillEllipse(0, 0, 32, 8)
-  // Bubbles
-  g.fillStyle(0x44ee66, 0.3)
-  g.fillCircle(-6, -4, 3)
-  g.fillCircle(8, -2, 2)
-  g.fillCircle(2, -6, 1.5)
-  // Steam
-  g.lineStyle(0.8, 0x44cc66, 0.15)
-  g.beginPath(); g.moveTo(-8, -10); g.lineTo(-10, -22); g.lineTo(-6, -18); g.strokePath()
-  g.beginPath(); g.moveTo(5, -10); g.lineTo(7, -24); g.lineTo(3, -18); g.strokePath()
-}
-
-function drawFuseBox(g: Phaser.GameObjects.Graphics) {
-  // Box
-  g.fillStyle(0x333340, 0.8)
-  g.fillRect(-24, -22, 48, 44)
-  g.lineStyle(1, 0x555565, 0.5)
-  g.strokeRect(-24, -22, 48, 44)
-  // Warning stripes
-  g.fillStyle(0xccaa22, 0.3)
-  g.fillRect(-24, -22, 48, 4)
-  g.fillStyle(0x222230, 0.6)
-  for (let x = -24; x < 24; x += 8) {
-    g.fillRect(x, -22, 4, 4)
-  }
-  // Wires
-  const wColors = [0xcc3333, 0x3366cc, 0x33aa44, 0xccaa33]
-  wColors.forEach((c, i) => {
-    g.lineStyle(2, c, 0.6)
-    g.lineBetween(-16 + i * 10, -14, -16 + i * 10 + (i % 2 ? 4 : -4), 8)
-    g.fillStyle(c, 0.5)
-    g.fillCircle(-16 + i * 10, -14, 3)
-    g.fillCircle(-16 + i * 10 + (i % 2 ? 4 : -4), 8, 3)
-  })
-  // Switch
-  g.fillStyle(0xcc3333, 0.4)
-  g.fillRect(14, -8, 6, 12)
-}
-
-function drawNumberLock(g: Phaser.GameObjects.Graphics) {
-  // Lock body
-  g.fillStyle(0x444450, 0.8)
-  g.fillRoundedRect(-22, -18, 44, 36, 4)
-  g.lineStyle(1, 0x666675, 0.4)
-  g.strokeRoundedRect(-22, -18, 44, 36, 4)
-  // Dial slots
+function drawFreqConsole(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(0x1a1210, 0.8)
+  g.fillRoundedRect(-24, -18, 48, 36, 4)
+  g.lineStyle(1.5, 0xff6b35, 0.3)
+  g.strokeRoundedRect(-24, -18, 48, 36, 4)
+  const wavePts = Array.from({ length: 20 }, (_, i) => ({ x: -18 + i * 2, y: Math.sin(i * 0.6) * 6 }))
+  g.lineStyle(1, 0xff6b35, 0.5)
+  g.beginPath(); wavePts.forEach((p, i) => i === 0 ? g.moveTo(p.x, p.y) : g.lineTo(p.x, p.y)); g.strokePath()
   for (let i = 0; i < 4; i++) {
-    g.fillStyle(0x1a1a22, 0.8)
-    g.fillRoundedRect(-17 + i * 10, -10, 8, 16, 2)
-    g.lineStyle(0.5, 0x888898, 0.3)
-    g.strokeRoundedRect(-17 + i * 10, -10, 8, 16, 2)
-    // Number hint
-    g.fillStyle(0xd4a853, 0.4)
-    g.fillRect(-15 + i * 10, -2, 4, 1)
+    g.fillStyle(0xff6b35, 0.3)
+    g.fillRect(-16 + i * 10, 10, 6, 3)
   }
-  // Keyhole
-  g.fillStyle(0x1a1a22, 0.6)
-  g.fillCircle(0, 14, 3)
-  g.fillRect(-1, 14, 2, 4)
+  g.fillStyle(0xff6b35, 0.5); g.fillCircle(16, -10, 2)
 }
 
-function drawSymbolLock(g: Phaser.GameObjects.Graphics) {
-  // Crystal orb on pedestal
-  g.fillStyle(0x3a3530, 0.7)
-  g.fillRect(-10, 14, 20, 12)
-  g.fillRect(-14, 24, 28, 4)
-  // Orb
-  g.fillStyle(0x2a2244, 0.6)
-  g.fillCircle(0, 2, 18)
-  g.lineStyle(1, 0x6644aa, 0.3)
-  g.strokeCircle(0, 2, 18)
-  // Inner glow
-  g.fillStyle(0x8855cc, 0.15)
-  g.fillCircle(0, 2, 12)
-  // Symbols inside
-  g.lineStyle(0.8, 0xaa88ff, 0.3)
-  // Pentagram
-  for (let i = 0; i < 5; i++) {
-    const a1 = (i * 72 - 90) * Math.PI / 180
-    const a2 = ((i * 72 + 144) - 90) * Math.PI / 180
-    g.lineBetween(Math.cos(a1) * 8, Math.sin(a1) * 8, Math.cos(a2) * 8, Math.sin(a2) * 8)
+function drawSwitchBox(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(0x0a1a0a, 0.8)
+  g.fillRoundedRect(-26, -20, 52, 40, 4)
+  g.lineStyle(1.5, 0x00ff88, 0.3)
+  g.strokeRoundedRect(-26, -20, 52, 40, 4)
+  for (let i = 0; i < 6; i++) {
+    const sx = -18 + (i % 3) * 14, sy = -10 + Math.floor(i / 3) * 16
+    g.fillStyle(i % 2 === 0 ? 0x00ff88 : 0x222222, 0.5)
+    g.fillRoundedRect(sx, sy, 10, 12, 2)
+    g.fillStyle(0x00ff88, i % 2 === 0 ? 0.6 : 0.1)
+    g.fillCircle(sx + 5, sy + 3, 2)
   }
-  // Highlight
-  g.fillStyle(0xccbbff, 0.1)
-  g.fillCircle(-6, -6, 5)
 }
 
-function drawClock(g: Phaser.GameObjects.Graphics) {
-  // Clock body
-  g.fillStyle(0x3a2a1a, 0.8)
-  g.fillCircle(0, 0, 24)
-  g.lineStyle(2, 0x5a4a30, 0.7)
+function drawOxyTank(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(0x1a2a3a, 0.7)
+  g.fillRoundedRect(-8, -24, 16, 44, 6)
+  g.lineStyle(1, 0xff3366, 0.3)
+  g.strokeRoundedRect(-8, -24, 16, 44, 6)
+  g.fillStyle(0xff3366, 0.3)
+  g.fillRect(-5, 0, 10, 16)
+  g.fillStyle(0xff3366, 0.15)
+  g.fillRect(-5, -20, 10, 20)
+  g.fillStyle(0x334455, 0.6)
+  g.fillRect(-3, -26, 6, 4)
+  g.lineStyle(0.5, 0xff3366, 0.4)
+  g.lineBetween(-5, -4, 5, -4)
+  g.fillStyle(0xff3366, 0.5); g.fillCircle(0, -4, 2)
+}
+
+function drawReactorCore(g: Phaser.GameObjects.Graphics) {
+  g.lineStyle(2, 0xffcc00, 0.3)
   g.strokeCircle(0, 0, 24)
-  g.lineStyle(1, 0xd4a853, 0.3)
-  g.strokeCircle(0, 0, 22)
-  // Face
-  g.fillStyle(0xd4c8a0, 0.1)
-  g.fillCircle(0, 0, 20)
-  // Hour marks
-  for (let i = 0; i < 12; i++) {
-    const a = (i * 30 - 90) * Math.PI / 180
-    const r1 = 17, r2 = i % 3 === 0 ? 14 : 16
-    g.lineStyle(i % 3 === 0 ? 1.5 : 0.8, 0xd4a853, 0.5)
-    g.lineBetween(Math.cos(a) * r2, Math.sin(a) * r2, Math.cos(a) * r1, Math.sin(a) * r1)
+  g.lineStyle(1, 0xffcc00, 0.2)
+  g.strokeCircle(0, 0, 18)
+  g.strokeCircle(0, 0, 12)
+  g.fillStyle(0xffcc00, 0.3)
+  g.fillCircle(0, 0, 6)
+  for (let i = 0; i < 4; i++) {
+    const a = (i * 90) * Math.PI / 180
+    g.fillStyle(0xffcc00, 0.4)
+    g.fillCircle(Math.cos(a) * 15, Math.sin(a) * 15, 3)
   }
-  // Hands (static display)
-  g.lineStyle(1.5, 0xd4a853, 0.5)
-  g.lineBetween(0, 0, 0, -11)
-  g.lineStyle(1, 0xd4a853, 0.4)
-  g.lineBetween(0, 0, 8, 4)
-  // Center
-  g.fillStyle(0xd4a853, 0.6)
-  g.fillCircle(0, 0, 2)
-  // Pendulum rod below
-  g.fillStyle(0x5a4a30, 0.5)
-  g.fillRect(-1, 24, 2, 14)
-  g.fillStyle(0xd4a853, 0.4)
-  g.fillCircle(0, 40, 6)
+  g.lineStyle(0.5, 0xffcc00, 0.15)
+  g.lineBetween(-24, 0, 24, 0); g.lineBetween(0, -24, 0, 24)
+}
+
+function drawWaveGen(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(0x1a0a2a, 0.7)
+  g.fillRoundedRect(-24, -20, 48, 40, 6)
+  g.lineStyle(1.5, 0x9933ff, 0.3)
+  g.strokeRoundedRect(-24, -20, 48, 40, 6)
+  g.lineStyle(1, 0x9933ff, 0.4)
+  g.beginPath()
+  for (let i = 0; i <= 36; i++) {
+    const px = -18 + i, py = Math.sin(i * 0.3) * 8
+    i === 0 ? g.moveTo(px, py) : g.lineTo(px, py)
+  }
+  g.strokePath()
+  for (let i = 0; i < 4; i++) {
+    g.fillStyle(0x9933ff, 0.3)
+    g.fillCircle(-12 + i * 8, 14, 3)
+  }
+}
+
+function drawNavConsole(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(0x0a1520, 0.8)
+  g.fillRoundedRect(-28, -18, 56, 36, 4)
+  g.lineStyle(1.5, 0x33ccff, 0.3)
+  g.strokeRoundedRect(-28, -18, 56, 36, 4)
+  g.fillStyle(0x33ccff, 0.3)
+  g.fillCircle(-8, -2, 2); g.fillCircle(4, -6, 1.5); g.fillCircle(12, 2, 2)
+  g.lineStyle(0.5, 0x33ccff, 0.2)
+  g.lineBetween(-8, -2, 4, -6); g.lineBetween(4, -6, 12, 2)
+  g.fillStyle(0x33ccff, 0.1)
+  for (let i = 0; i < 6; i++) g.fillRect(-20 + i * 7, 10, 5, 3)
+}
+
+function drawSatDish(g: Phaser.GameObjects.Graphics) {
+  g.lineStyle(2, 0xff9933, 0.4)
+  g.beginPath(); g.arc(0, -4, 22, Math.PI * 1.1, Math.PI * 1.9, false); g.strokePath()
+  g.lineStyle(1, 0xff9933, 0.25)
+  g.beginPath(); g.arc(0, -4, 16, Math.PI * 1.15, Math.PI * 1.85, false); g.strokePath()
+  g.lineStyle(1.5, 0xff9933, 0.3)
+  g.lineBetween(0, -4, 0, 20)
+  g.fillStyle(0xff9933, 0.4); g.fillCircle(0, -4, 3)
+  g.fillStyle(0x334455, 0.5)
+  g.fillRect(-8, 20, 16, 4)
+}
+
+function drawCrate(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(0x2a3020, 0.7)
+  g.fillRect(-18, -14, 36, 28)
+  g.lineStyle(1.5, 0x66ff33, 0.2)
+  g.strokeRect(-18, -14, 36, 28)
+  g.lineStyle(0.8, 0x66ff33, 0.15)
+  g.lineBetween(-18, 0, 18, 0)
+  g.lineBetween(0, -14, 0, 14)
+  g.fillStyle(0x66ff33, 0.3)
+  g.fillRect(-6, -6, 12, 12)
+  g.fillStyle(0x66ff33, 0.15)
+  g.fillRect(-3, -3, 6, 6)
+}
+
+function drawColorLock(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(0x1a1020, 0.8)
+  g.fillRoundedRect(-22, -16, 44, 32, 4)
+  g.lineStyle(1.5, 0xff33cc, 0.3)
+  g.strokeRoundedRect(-22, -16, 44, 32, 4)
+  const colors = [0xef4444, 0x22c55e, 0x3b82f6, 0xa855f7]
+  colors.forEach((c, i) => {
+    g.fillStyle(c, 0.5)
+    g.fillCircle(-12 + i * 8, 0, 4)
+  })
+}
+
+function drawLaunchConsole(g: Phaser.GameObjects.Graphics) {
+  g.fillStyle(0x0a1020, 0.8)
+  g.fillRoundedRect(-28, -20, 56, 40, 6)
+  g.lineStyle(2, 0x3399ff, 0.3)
+  g.strokeRoundedRect(-28, -20, 56, 40, 6)
+  for (let i = 0; i < 6; i++) {
+    g.fillStyle(0x3399ff, 0.2)
+    g.fillRoundedRect(-22 + i * 8, -12, 6, 10, 2)
+  }
+  g.fillStyle(0x3399ff, 0.4)
+  g.fillRect(-10, 8, 20, 6)
+  g.fillStyle(0x0a1020, 1)
+  g.fillRect(-8, 9, 16, 4)
+}
+
+function drawIgnitionBtn(g: Phaser.GameObjects.Graphics) {
+  g.lineStyle(3, 0xff3333, 0.4)
+  g.strokeCircle(0, 0, 22)
+  g.lineStyle(1.5, 0xff3333, 0.25)
+  g.strokeCircle(0, 0, 16)
+  g.fillStyle(0xff3333, 0.3)
+  g.fillCircle(0, 0, 10)
+  g.fillStyle(0xff5555, 0.5)
+  g.fillCircle(0, 0, 5)
+  g.fillStyle(0xff3333, 0.15)
+  g.fillTriangle(-6, -4, 6, -4, 0, -16)
 }
 
 // ═══════════════════════════════════════════════
-//  Room Scenes
+//  Room 1 — Bridge (Khoang Lái) 🚀
 // ═══════════════════════════════════════════════
 
 export class Room1Scene extends Phaser.Scene {
   constructor() { super('Room1') }
-
   create(data: { solved: Record<string, boolean> }) {
     const { width: w, height: h } = this.scale
-    this.cameras.main.setBackgroundColor(0x0c0a08)
+    this.cameras.main.setBackgroundColor(0x060810)
     const floorY = h * 0.68
-
     const bg = this.add.graphics()
-    drawWallpaper(bg, w, h, floorY, 0x14100c, 'diamond')
-    drawFloor(bg, w, h, floorY, 'wood')
-    drawBaseboard(bg, w, floorY)
+    drawMetalWall(bg, w, floorY, 0x0c1018)
+    drawMetalFloor(bg, w, h, floorY)
+    drawNeonStrip(bg, w, floorY - 2, 0x00d4ff)
+    drawNeonStrip(bg, w, 8, 0x00d4ff, 0.15)
 
-    // Crown molding
-    bg.lineStyle(1, 0x2a2520, 0.3)
-    bg.lineBetween(0, 4, w, 4)
-    bg.lineStyle(0.5, 0x2a2520, 0.2)
-    bg.lineBetween(0, 8, w, 8)
+    // Viewport (window to space)
+    const vp = this.add.graphics()
+    vp.fillStyle(0x020408, 0.9)
+    vp.fillRoundedRect(w * 0.25, h * 0.05, w * 0.5, h * 0.28, 8)
+    vp.lineStyle(2, 0x334455, 0.4)
+    vp.strokeRoundedRect(w * 0.25, h * 0.05, w * 0.5, h * 0.28, 8)
+    // Stars
+    for (let i = 0; i < 30; i++) {
+      vp.fillStyle(0xffffff, Math.random() * 0.4 + 0.1)
+      vp.fillCircle(w * 0.26 + Math.random() * w * 0.48, h * 0.06 + Math.random() * h * 0.26, Math.random() * 1.2 + 0.3)
+    }
+    // Planet
+    vp.fillStyle(0x224466, 0.4)
+    vp.fillCircle(w * 0.6, h * 0.22, 16)
+    vp.fillStyle(0x335577, 0.2)
+    vp.fillCircle(w * 0.6, h * 0.22, 12)
 
-    // Arch doorframe
-    const arch = this.add.graphics()
-    arch.lineStyle(3, 0x3a2a1a, 0.5)
-    arch.beginPath()
-    arch.arc(w / 2, h * 0.18, w * 0.28, Math.PI, 0, false)
-    arch.lineTo(w / 2 + w * 0.28, floorY - 6)
-    arch.moveTo(w / 2 - w * 0.28, h * 0.18)
-    arch.lineTo(w / 2 - w * 0.28, floorY - 6)
-    arch.strokePath()
-    // Keystone
-    arch.fillStyle(0x3a2a1a, 0.4)
-    arch.fillTriangle(w / 2 - 6, h * 0.18 - w * 0.28, w / 2 + 6, h * 0.18 - w * 0.28, w / 2, h * 0.18 - w * 0.28 + 10)
+    // Console shelf
+    const shelf = this.add.graphics()
+    shelf.fillStyle(0x0e1620, 0.7)
+    shelf.fillRect(0, floorY - 10, w, 10)
 
-    // Wall sconces
-    const sconce = this.add.graphics()
-    sconce.fillStyle(0x3a3025, 0.5)
-    sconce.fillRect(w * 0.12 - 5, h * 0.22, 10, 6)
-    sconce.fillRect(w * 0.88 - 5, h * 0.22, 10, 6)
+    addAmbientGlow(this, w * 0.5, h * 0.4, 0x00d4ff)
+    addParticles(this, w, h, 0x00d4ff, 15)
 
-    // Cobwebs
-    drawCobweb(bg, 0, 0, 50)
-    drawCobweb(bg, w, 0, 45, true)
+    addObject(this, { id: 'r1_starmap', x: w * 0.3, y: h * 0.46, label: 'Bản Đồ Sao', draw: drawStarmap, glow: 0x00d4ff }, !!data.solved?.r1_starmap)
+    addObject(this, { id: 'r1_freq', x: w * 0.7, y: h * 0.46, label: 'Tần Số', draw: drawFreqConsole, glow: 0xff6b35 }, !!data.solved?.r1_freq)
 
-    // Cracks in wall
-    drawCracks(bg, w * 0.6, h * 0.1, 40)
-    drawCracks(bg, w * 0.15, h * 0.3, 30)
-
-    // Small rug on floor
-    const rug = this.add.graphics()
-    rug.fillStyle(0x4a2020, 0.2)
-    rug.fillEllipse(w / 2, floorY + (h - floorY) * 0.4, w * 0.5, 20)
-    rug.lineStyle(0.5, 0x6a3030, 0.15)
-    rug.strokeEllipse(w / 2, floorY + (h - floorY) * 0.4, w * 0.5, 20)
-
-    addCandle(this, w * 0.12, h * 0.2, true)
-    addCandle(this, w * 0.88, h * 0.2, true)
-
-    addFog(this, w, h)
-
-    addObject(this, {
-      id: 'r1_mirror', x: w * 0.3, y: h * 0.4, label: 'Gương Soi',
-      draw: drawMirror,
-    }, !!data.solved?.r1_mirror)
-
-    addObject(this, {
-      id: 'r1_painting', x: w * 0.7, y: h * 0.38, label: 'Bức Tranh',
-      draw: drawPainting,
-    }, !!data.solved?.r1_painting)
-
-    addDust(this, w, h)
     drawVignette(this, w, h)
-
-    this.add.text(w / 2, h * 0.92, '— Tiền Sảnh —', {
-      fontSize: '11px', color: '#2a2518', fontFamily: 'serif',
-    }).setOrigin(0.5).setDepth(101)
+    this.add.text(w / 2, h * 0.94, '— Khoang Lái —', { fontSize: '11px', color: '#1a3040', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(101)
   }
 }
+
+// ═══════════════════════════════════════════════
+//  Room 2 — Life Support (Khoang Sinh Tồn) 🫧
+// ═══════════════════════════════════════════════
 
 export class Room2Scene extends Phaser.Scene {
   constructor() { super('Room2') }
-
   create(data: { solved: Record<string, boolean> }) {
     const { width: w, height: h } = this.scale
-    this.cameras.main.setBackgroundColor(0x08080e)
+    this.cameras.main.setBackgroundColor(0x060a08)
     const floorY = h * 0.68
-
     const bg = this.add.graphics()
-    drawWallpaper(bg, w, h, floorY, 0x0e0e18, 'stripe')
-    drawFloor(bg, w, h, floorY, 'wood')
-    drawBaseboard(bg, w, floorY)
+    drawMetalWall(bg, w, floorY, 0x0a120e)
+    drawMetalFloor(bg, w, h, floorY)
+    drawNeonStrip(bg, w, floorY - 2, 0x00ff88)
+    drawNeonStrip(bg, w, 8, 0x00ff88, 0.12)
 
-    // Window with moonlight
-    const win = this.add.graphics()
-    win.fillStyle(0x0a1530, 0.5)
-    win.fillRect(w * 0.78, h * 0.06, 44, 55)
-    win.lineStyle(2, 0x3a3530, 0.6)
-    win.strokeRect(w * 0.78, h * 0.06, 44, 55)
-    win.lineStyle(1.5, 0x3a3530, 0.5)
-    win.lineBetween(w * 0.78 + 22, h * 0.06, w * 0.78 + 22, h * 0.06 + 55)
-    win.lineBetween(w * 0.78, h * 0.06 + 27, w * 0.78 + 44, h * 0.06 + 27)
-    // Moon
-    win.fillStyle(0xccccdd, 0.3)
-    win.fillCircle(w * 0.78 + 32, h * 0.06 + 14, 6)
-    // Stars
-    win.fillStyle(0xccccdd, 0.15)
-    win.fillCircle(w * 0.78 + 10, h * 0.06 + 10, 1)
-    win.fillCircle(w * 0.78 + 18, h * 0.06 + 20, 0.8)
-    // Moonlight beam
-    const moon = this.add.graphics()
-    moon.fillStyle(0x6688cc, 0.025)
-    moon.fillTriangle(w * 0.78 + 22, h * 0.06 + 55, w * 0.6, floorY, w * 0.98, floorY)
+    // Plant chamber
+    const pc = this.add.graphics()
+    pc.fillStyle(0x001a0a, 0.5)
+    pc.fillRoundedRect(w * 0.7, h * 0.08, w * 0.22, h * 0.3, 6)
+    pc.lineStyle(1, 0x00ff88, 0.15)
+    pc.strokeRoundedRect(w * 0.7, h * 0.08, w * 0.22, h * 0.3, 6)
+    // Plants
+    pc.fillStyle(0x22aa44, 0.3)
+    pc.fillTriangle(w * 0.78, h * 0.14, w * 0.74, h * 0.3, w * 0.82, h * 0.3)
+    pc.fillStyle(0x33bb55, 0.2)
+    pc.fillTriangle(w * 0.84, h * 0.16, w * 0.80, h * 0.32, w * 0.88, h * 0.32)
 
-    // Curtains
-    const curtain = this.add.graphics()
-    curtain.fillStyle(0x2a1a1a, 0.4)
-    curtain.fillRect(w * 0.75, h * 0.04, 10, 60)
-    curtain.fillRect(w * 0.78 + 38, h * 0.04, 10, 60)
-    // Curtain folds
-    curtain.lineStyle(0.5, 0x3a2a2a, 0.3)
-    for (let y = h * 0.04; y < h * 0.04 + 60; y += 8) {
-      curtain.lineBetween(w * 0.75, y, w * 0.75 + 10, y + 3)
-      curtain.lineBetween(w * 0.78 + 38, y, w * 0.78 + 48, y + 3)
-    }
-
-    // Extra bookshelves on wall (decorative)
-    const deco = this.add.graphics()
-    deco.fillStyle(0x1a1210, 0.4)
-    deco.fillRect(w * 0.02, h * 0.15, 30, 50)
-    for (let i = 0; i < 4; i++) {
-      deco.fillStyle([0x552222, 0x223355, 0x335522, 0x554422][i], 0.3)
-      deco.fillRect(w * 0.02 + 3 + i * 6, h * 0.17, 5, 12)
-    }
-
-    drawCobweb(bg, 0, 0, 40)
-
-    addCandle(this, w * 0.5, h * 0.18, true)
-
-    addFog(this, w, h)
-
-    addObject(this, {
-      id: 'r2_books', x: w * 0.3, y: h * 0.4, label: 'Kệ Sách',
-      draw: drawBookshelf,
-    }, !!data.solved?.r2_books)
-
-    addObject(this, {
-      id: 'r2_globe', x: w * 0.7, y: h * 0.4, label: 'Quả Cầu',
-      draw: drawGlobe,
-    }, !!data.solved?.r2_globe)
-
-    addDust(this, w, h, 20)
-    drawVignette(this, w, h)
-
-    this.add.text(w / 2, h * 0.92, '— Thư Viện —', {
-      fontSize: '11px', color: '#2a2518', fontFamily: 'serif',
-    }).setOrigin(0.5).setDepth(101)
-  }
-}
-
-export class Room3Scene extends Phaser.Scene {
-  constructor() { super('Room3') }
-
-  create(data: { solved: Record<string, boolean> }) {
-    const { width: w, height: h } = this.scale
-    this.cameras.main.setBackgroundColor(0x080a08)
-    const floorY = h * 0.68
-
-    const bg = this.add.graphics()
-    drawWallpaper(bg, w, h, floorY, 0x0c100c, 'brick')
-    drawFloor(bg, w, h, floorY, 'tile')
-    drawBaseboard(bg, w, floorY)
-
-    // Green ambient glow
-    this.add.ellipse(w * 0.35, h * 0.5, 200, 180, 0x22aa44, 0.02).setDepth(1)
-
-    // Shelves with bottles
-    const shelf = this.add.graphics()
-    shelf.fillStyle(0x2a2a20, 0.4)
-    shelf.fillRect(w * 0.02, h * 0.2, 36, 4)
-    shelf.fillRect(w * 0.02, h * 0.35, 36, 4)
-    // Bottles
-    const bottleColors = [0xcc3333, 0x3366cc, 0x33aa44, 0xccaa33]
-    bottleColors.forEach((c, i) => {
-      shelf.fillStyle(c, 0.3)
-      shelf.fillRect(w * 0.02 + 4 + i * 8, h * 0.2 - 10, 5, 10)
-      shelf.fillStyle(c, 0.2)
-      shelf.fillRect(w * 0.02 + 4 + i * 8 + 1, h * 0.2 - 13, 3, 4)
-    })
-
-    // Pipes on wall
+    // Pipes
     const pipes = this.add.graphics()
-    pipes.lineStyle(2, 0x445544, 0.3)
-    pipes.lineBetween(w * 0.9, 0, w * 0.9, h * 0.5)
-    pipes.lineBetween(w * 0.9, h * 0.5, w * 0.95, h * 0.5)
-    pipes.lineStyle(1, 0x556655, 0.2)
-    pipes.lineBetween(w * 0.85, h * 0.1, w * 0.85, h * 0.4)
-    // Drip
-    const drip = this.add.circle(w * 0.85, h * 0.4, 2, 0x4488aa, 0.3)
-    this.tweens.add({
-      targets: drip, y: floorY - 10, alpha: 0,
-      duration: 2000, repeat: -1, delay: 1000,
-      onRepeat: () => { drip.y = h * 0.4; drip.alpha = 0.3 },
-    })
+    pipes.lineStyle(2.5, 0x334445, 0.3)
+    pipes.lineBetween(w * 0.08, 0, w * 0.08, floorY)
+    pipes.lineBetween(w * 0.92, 0, w * 0.92, floorY)
+    pipes.lineStyle(1.5, 0x445555, 0.2)
+    pipes.lineBetween(w * 0.08, h * 0.35, w * 0.3, h * 0.35)
 
-    // Bubbles rising
-    for (let i = 0; i < 10; i++) {
-      const bubble = this.add.circle(
-        w * 0.25 + Math.random() * w * 0.5,
-        h * 0.55 + Math.random() * h * 0.1,
-        Math.random() * 2.5 + 0.5, 0x44cc66, 0.12,
-      )
-      bubble.setDepth(5)
+    // Bubbles
+    for (let i = 0; i < 12; i++) {
+      const bub = this.add.circle(w * 0.3 + Math.random() * w * 0.4, h * 0.5 + Math.random() * h * 0.15, Math.random() * 2 + 0.5, 0x00ff88, 0.08)
+      bub.setDepth(5)
       this.tweens.add({
-        targets: bubble, y: bubble.y - 30 - Math.random() * 50, alpha: 0,
+        targets: bub, y: bub.y - 30 - Math.random() * 40, alpha: 0,
         duration: 2500 + Math.random() * 2000, repeat: -1, delay: Math.random() * 2000,
-        onRepeat: () => {
-          bubble.x = w * 0.25 + Math.random() * w * 0.5
-          bubble.y = h * 0.55 + Math.random() * h * 0.1
-          bubble.alpha = 0.12
-        },
+        onRepeat: () => { bub.x = w * 0.3 + Math.random() * w * 0.4; bub.y = h * 0.5 + Math.random() * h * 0.15; bub.alpha = 0.08 },
       })
     }
 
-    drawCracks(bg, w * 0.7, h * 0.08, 35)
+    addAmbientGlow(this, w * 0.5, h * 0.4, 0x00ff88)
+    addParticles(this, w, h, 0x00ff88, 12)
 
-    addCandle(this, w * 0.14, h * 0.22)
-    addCandle(this, w * 0.86, h * 0.22)
+    addObject(this, { id: 'r2_switches', x: w * 0.3, y: h * 0.46, label: 'Công Tắc Oxy', draw: drawSwitchBox, glow: 0x00ff88 }, !!data.solved?.r2_switches)
+    addObject(this, { id: 'r2_tank', x: w * 0.7, y: h * 0.46, label: 'Bể Phản Ứng', draw: drawOxyTank, glow: 0xff3366 }, !!data.solved?.r2_tank)
 
-    addFog(this, w, h)
-
-    addObject(this, {
-      id: 'r3_potion', x: w * 0.3, y: h * 0.4, label: 'Nồi Thuốc',
-      draw: drawCauldron, glow: 0x44cc66,
-    }, !!data.solved?.r3_potion)
-
-    addObject(this, {
-      id: 'r3_wires', x: w * 0.7, y: h * 0.4, label: 'Bảng Điện',
-      draw: drawFuseBox, glow: 0xccaa33,
-    }, !!data.solved?.r3_wires)
-
-    addDust(this, w, h, 15)
     drawVignette(this, w, h)
-
-    this.add.text(w / 2, h * 0.92, '— Phòng Thí Nghiệm —', {
-      fontSize: '11px', color: '#2a3528', fontFamily: 'serif',
-    }).setOrigin(0.5).setDepth(101)
+    this.add.text(w / 2, h * 0.94, '— Khoang Sinh Tồn —', { fontSize: '11px', color: '#1a3028', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(101)
   }
 }
+
+// ═══════════════════════════════════════════════
+//  Room 3 — Engine Room (Khoang Máy) ⚡
+// ═══════════════════════════════════════════════
+
+export class Room3Scene extends Phaser.Scene {
+  constructor() { super('Room3') }
+  create(data: { solved: Record<string, boolean> }) {
+    const { width: w, height: h } = this.scale
+    this.cameras.main.setBackgroundColor(0x0a0806)
+    const floorY = h * 0.68
+    const bg = this.add.graphics()
+    drawMetalWall(bg, w, floorY, 0x14100a)
+    drawMetalFloor(bg, w, h, floorY)
+    drawNeonStrip(bg, w, floorY - 2, 0xffcc00)
+    drawNeonStrip(bg, w, 8, 0xffcc00, 0.12)
+
+    // Warning stripes
+    const warn = this.add.graphics()
+    warn.fillStyle(0xffcc00, 0.08)
+    for (let x = 0; x < w; x += 24) {
+      warn.fillRect(x, floorY - 8, 12, 6)
+    }
+
+    // Reactor glow center
+    addAmbientGlow(this, w * 0.5, h * 0.3, 0xffcc00, 120)
+
+    // Warning light
+    const redLight = this.add.circle(w * 0.9, h * 0.06, 4, 0xff3333, 0.6)
+    this.add.circle(w * 0.9, h * 0.06, 10, 0xff3333, 0.04)
+    this.tweens.add({ targets: redLight, alpha: { from: 0.15, to: 0.8 }, duration: 900, yoyo: true, repeat: -1 })
+
+    // Pipes
+    const pipes = this.add.graphics()
+    pipes.lineStyle(3, 0x444430, 0.3)
+    pipes.lineBetween(w * 0.1, h * 0.1, w * 0.1, floorY)
+    pipes.lineBetween(w * 0.9, h * 0.1, w * 0.9, floorY)
+    pipes.lineStyle(1.5, 0x554420, 0.2)
+    pipes.lineBetween(w * 0.1, h * 0.3, w * 0.4, h * 0.3)
+    pipes.lineBetween(w * 0.6, h * 0.3, w * 0.9, h * 0.3)
+
+    addParticles(this, w, h, 0xffcc00, 18)
+
+    addObject(this, { id: 'r3_reactor', x: w * 0.3, y: h * 0.46, label: 'Lõi Năng Lượng', draw: drawReactorCore, glow: 0xffcc00 }, !!data.solved?.r3_reactor)
+    addObject(this, { id: 'r3_wave', x: w * 0.7, y: h * 0.46, label: 'Sóng Cộng Hưởng', draw: drawWaveGen, glow: 0x9933ff }, !!data.solved?.r3_wave)
+
+    drawVignette(this, w, h)
+    this.add.text(w / 2, h * 0.94, '— Khoang Máy —', { fontSize: '11px', color: '#302a18', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(101)
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  Room 4 — Comms (Khoang Liên Lạc) 📡
+// ═══════════════════════════════════════════════
 
 export class Room4Scene extends Phaser.Scene {
   constructor() { super('Room4') }
-
   create(data: { solved: Record<string, boolean> }) {
     const { width: w, height: h } = this.scale
-    this.cameras.main.setBackgroundColor(0x08060a)
+    this.cameras.main.setBackgroundColor(0x060810)
     const floorY = h * 0.68
-
     const bg = this.add.graphics()
-    drawWallpaper(bg, w, h, floorY, 0x0e0a10, 'plain')
-    drawFloor(bg, w, h, floorY, 'stone')
-    drawBaseboard(bg, w, floorY)
+    drawMetalWall(bg, w, floorY, 0x0a1020)
+    drawMetalFloor(bg, w, h, floorY)
+    drawNeonStrip(bg, w, floorY - 2, 0x33ccff)
+    drawNeonStrip(bg, w, 8, 0xff9933, 0.1)
 
-    // Vault door
-    const vault = this.add.graphics()
-    vault.lineStyle(3, 0x444450, 0.5)
-    vault.strokeRoundedRect(w * 0.18, h * 0.06, w * 0.64, h * 0.56, 6)
-    vault.lineStyle(1.5, 0x555565, 0.3)
-    vault.strokeRoundedRect(w * 0.2, h * 0.08, w * 0.6, h * 0.52, 4)
-    // Rivets
-    const rivets = [
-      [w * 0.2, h * 0.08], [w * 0.8, h * 0.08],
-      [w * 0.2, h * 0.58], [w * 0.8, h * 0.58],
-      [w * 0.2, h * 0.33], [w * 0.8, h * 0.33],
-    ]
-    rivets.forEach(([rx, ry]) => {
-      vault.fillStyle(0x666675, 0.4)
-      vault.fillCircle(rx, ry, 3)
-      vault.fillStyle(0x888898, 0.2)
-      vault.fillCircle(rx - 0.5, ry - 0.5, 1.5)
-    })
-
-    // Warning light
-    const redLight = this.add.circle(w * 0.5, h * 0.04, 4, 0xff3333, 0.6)
-    this.add.circle(w * 0.5, h * 0.04, 10, 0xff3333, 0.05)
-    this.tweens.add({
-      targets: redLight, alpha: { from: 0.15, to: 0.8 },
-      duration: 900, yoyo: true, repeat: -1,
-    })
-
-    // Chains
-    const chains = this.add.graphics()
-    chains.lineStyle(1.5, 0x555565, 0.3)
-    for (let y = h * 0.1; y < h * 0.55; y += 8) {
-      chains.strokeEllipse(w * 0.16, y, 6, 8)
-      chains.strokeEllipse(w * 0.84, y, 6, 8)
+    // Screens on wall
+    const scr = this.add.graphics()
+    for (let i = 0; i < 3; i++) {
+      const sx = w * 0.15 + i * w * 0.25
+      scr.fillStyle(0x081520, 0.6)
+      scr.fillRoundedRect(sx, h * 0.06, w * 0.18, h * 0.16, 4)
+      scr.lineStyle(1, 0x33ccff, 0.15)
+      scr.strokeRoundedRect(sx, h * 0.06, w * 0.18, h * 0.16, 4)
+      // Scan lines
+      scr.fillStyle(0x33ccff, 0.03)
+      for (let y = h * 0.07; y < h * 0.21; y += 3) scr.fillRect(sx + 2, y, w * 0.18 - 4, 1)
     }
 
-    drawCracks(bg, w * 0.3, h * 0.05, 50)
-    drawCracks(bg, w * 0.65, h * 0.5, 40)
-    drawCobweb(bg, 0, 0, 55)
-    drawCobweb(bg, w, 0, 50, true)
+    // Antenna
+    const ant = this.add.graphics()
+    ant.lineStyle(1.5, 0x556677, 0.3)
+    ant.lineBetween(w * 0.05, h * 0.15, w * 0.05, h * 0.5)
+    ant.lineBetween(w * 0.03, h * 0.15, w * 0.07, h * 0.15)
 
-    addFog(this, w, h)
+    addAmbientGlow(this, w * 0.5, h * 0.4, 0x33ccff)
+    addParticles(this, w, h, 0x33ccff, 15)
 
-    addObject(this, {
-      id: 'r4_lock1', x: w * 0.2, y: h * 0.38, label: 'Mã Số',
-      draw: drawNumberLock,
-    }, !!data.solved?.r4_lock1)
+    addObject(this, { id: 'r4_coords', x: w * 0.3, y: h * 0.46, label: 'Tọa Độ SOS', draw: drawNavConsole, glow: 0x33ccff }, !!data.solved?.r4_coords)
+    addObject(this, { id: 'r4_dish', x: w * 0.7, y: h * 0.46, label: 'Chảo Vệ Tinh', draw: drawSatDish, glow: 0xff9933 }, !!data.solved?.r4_dish)
 
-    addObject(this, {
-      id: 'r4_lock2', x: w * 0.5, y: h * 0.38, label: 'Pha Lê',
-      draw: drawSymbolLock, glow: 0x8855cc,
-    }, !!data.solved?.r4_lock2)
-
-    addObject(this, {
-      id: 'r4_lock3', x: w * 0.8, y: h * 0.38, label: 'Đồng Hồ',
-      draw: drawClock,
-    }, !!data.solved?.r4_lock3)
-
-    addDust(this, w, h, 25)
     drawVignette(this, w, h)
-
-    this.add.text(w / 2, h * 0.92, '— Tầng Hầm —', {
-      fontSize: '11px', color: '#2a2028', fontFamily: 'serif',
-    }).setOrigin(0.5).setDepth(101)
+    this.add.text(w / 2, h * 0.94, '— Khoang Liên Lạc —', { fontSize: '11px', color: '#1a2838', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(101)
   }
 }
 
+// ═══════════════════════════════════════════════
+//  Room 5 — Cargo Bay (Khoang Hàng) 📦
+// ═══════════════════════════════════════════════
+
+export class Room5Scene extends Phaser.Scene {
+  constructor() { super('Room5') }
+  create(data: { solved: Record<string, boolean> }) {
+    const { width: w, height: h } = this.scale
+    this.cameras.main.setBackgroundColor(0x080a06)
+    const floorY = h * 0.68
+    const bg = this.add.graphics()
+    drawMetalWall(bg, w, floorY, 0x101410)
+    drawMetalFloor(bg, w, h, floorY)
+    drawNeonStrip(bg, w, floorY - 2, 0x66ff33)
+    drawNeonStrip(bg, w, 8, 0xff33cc, 0.1)
+
+    // Shelving racks
+    const rack = this.add.graphics()
+    rack.fillStyle(0x1a2018, 0.4)
+    rack.fillRect(w * 0.02, h * 0.1, w * 0.1, h * 0.5)
+    rack.fillRect(w * 0.88, h * 0.1, w * 0.1, h * 0.5)
+    rack.lineStyle(0.5, 0x66ff33, 0.08)
+    for (let y = h * 0.1; y < h * 0.6; y += 20) {
+      rack.lineBetween(w * 0.02, y, w * 0.12, y)
+      rack.lineBetween(w * 0.88, y, w * 0.98, y)
+    }
+    // Small boxes on racks
+    rack.fillStyle(0x2a3020, 0.3)
+    rack.fillRect(w * 0.03, h * 0.12, 12, 10)
+    rack.fillRect(w * 0.07, h * 0.12, 8, 10)
+    rack.fillRect(w * 0.89, h * 0.14, 10, 8)
+
+    // Loading dock marks
+    bg.fillStyle(0x66ff33, 0.05)
+    bg.fillRect(w * 0.3, floorY + 4, w * 0.4, 2)
+
+    addAmbientGlow(this, w * 0.5, h * 0.4, 0x66ff33)
+    addParticles(this, w, h, 0x66ff33, 10)
+
+    addObject(this, { id: 'r5_cargo', x: w * 0.3, y: h * 0.46, label: 'Hàng Hóa', draw: drawCrate, glow: 0x66ff33 }, !!data.solved?.r5_cargo)
+    addObject(this, { id: 'r5_color', x: w * 0.7, y: h * 0.46, label: 'Khóa Màu', draw: drawColorLock, glow: 0xff33cc }, !!data.solved?.r5_color)
+
+    drawVignette(this, w, h)
+    this.add.text(w / 2, h * 0.94, '— Khoang Hàng —', { fontSize: '11px', color: '#1a3018', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(101)
+  }
+}
+
+// ═══════════════════════════════════════════════
+//  Room 6 — Escape Pod (Khoang Thoát) 🚪
+// ═══════════════════════════════════════════════
+
+export class Room6Scene extends Phaser.Scene {
+  constructor() { super('Room6') }
+  create(data: { solved: Record<string, boolean> }) {
+    const { width: w, height: h } = this.scale
+    this.cameras.main.setBackgroundColor(0x080608)
+    const floorY = h * 0.68
+    const bg = this.add.graphics()
+    drawMetalWall(bg, w, floorY, 0x100c14)
+    drawMetalFloor(bg, w, h, floorY)
+    drawNeonStrip(bg, w, floorY - 2, 0xff3333)
+    drawNeonStrip(bg, w, 8, 0x3399ff, 0.12)
+
+    // Escape pod door
+    const door = this.add.graphics()
+    door.fillStyle(0x1a1420, 0.5)
+    door.fillRoundedRect(w * 0.3, h * 0.05, w * 0.4, h * 0.3, 10)
+    door.lineStyle(2, 0xff3333, 0.2)
+    door.strokeRoundedRect(w * 0.3, h * 0.05, w * 0.4, h * 0.3, 10)
+    door.lineStyle(0.8, 0xff3333, 0.1)
+    door.lineBetween(w * 0.5, h * 0.05, w * 0.5, h * 0.35)
+    // Warning
+    door.fillStyle(0xff3333, 0.1)
+    door.fillRect(w * 0.35, h * 0.06, w * 0.3, 6)
+
+    // Countdown display (decorative)
+    const cd = this.add.graphics()
+    cd.fillStyle(0x0a0a14, 0.7)
+    cd.fillRoundedRect(w * 0.35, h * 0.38, w * 0.3, 24, 4)
+    cd.lineStyle(1, 0xff3333, 0.2)
+    cd.strokeRoundedRect(w * 0.35, h * 0.38, w * 0.3, 24, 4)
+
+    // Red warning lights
+    const r1 = this.add.circle(w * 0.1, h * 0.1, 3, 0xff3333, 0.5)
+    const r2 = this.add.circle(w * 0.9, h * 0.1, 3, 0xff3333, 0.5)
+    this.tweens.add({ targets: [r1, r2], alpha: { from: 0.2, to: 0.8 }, duration: 600, yoyo: true, repeat: -1 })
+
+    addAmbientGlow(this, w * 0.5, h * 0.3, 0xff3333, 80)
+    addAmbientGlow(this, w * 0.5, h * 0.5, 0x3399ff, 60)
+    addParticles(this, w, h, 0xff3333, 12)
+
+    addObject(this, { id: 'r6_launch', x: w * 0.3, y: h * 0.54, label: 'Mã Phóng', draw: drawLaunchConsole, glow: 0x3399ff }, !!data.solved?.r6_launch)
+    addObject(this, { id: 'r6_ignition', x: w * 0.7, y: h * 0.54, label: 'Khởi Động', draw: drawIgnitionBtn, glow: 0xff3333 }, !!data.solved?.r6_ignition)
+
+    drawVignette(this, w, h)
+    this.add.text(w / 2, h * 0.94, '— Khoang Thoát —', { fontSize: '11px', color: '#301828', fontFamily: 'sans-serif' }).setOrigin(0.5).setDepth(101)
+  }
+}
+
+// ── Room objects & secrets export ──
+
 export const ROOM_OBJECTS: Record<number, { id: string; xPct: number; yPct: number; label: string }[]> = {
   1: [
-    { id: 'r1_mirror', xPct: 0.3, yPct: 0.4, label: '🪞 Gương' },
-    { id: 'r1_painting', xPct: 0.7, yPct: 0.38, label: '🖼️ Tranh' },
+    { id: 'r1_starmap', xPct: 0.3, yPct: 0.46, label: '⭐ Sao' },
+    { id: 'r1_freq', xPct: 0.7, yPct: 0.46, label: '📻 Tần' },
   ],
   2: [
-    { id: 'r2_books', xPct: 0.3, yPct: 0.4, label: '📚 Sách' },
-    { id: 'r2_globe', xPct: 0.7, yPct: 0.4, label: '🌍 Cầu' },
+    { id: 'r2_switches', xPct: 0.3, yPct: 0.46, label: '🫧 Oxy' },
+    { id: 'r2_tank', xPct: 0.7, yPct: 0.46, label: '🧪 Bể' },
   ],
   3: [
-    { id: 'r3_potion', xPct: 0.3, yPct: 0.4, label: '🧪 Thuốc' },
-    { id: 'r3_wires', xPct: 0.7, yPct: 0.4, label: '🔌 Dây' },
+    { id: 'r3_reactor', xPct: 0.3, yPct: 0.46, label: '⚡ Lõi' },
+    { id: 'r3_wave', xPct: 0.7, yPct: 0.46, label: '🌊 Sóng' },
   ],
   4: [
-    { id: 'r4_lock1', xPct: 0.2, yPct: 0.38, label: '🔢' },
-    { id: 'r4_lock2', xPct: 0.5, yPct: 0.38, label: '🔮' },
-    { id: 'r4_lock3', xPct: 0.8, yPct: 0.38, label: '🕐' },
+    { id: 'r4_coords', xPct: 0.3, yPct: 0.46, label: '📍 SOS' },
+    { id: 'r4_dish', xPct: 0.7, yPct: 0.46, label: '📡 Chảo' },
+  ],
+  5: [
+    { id: 'r5_cargo', xPct: 0.3, yPct: 0.46, label: '📦 Hàng' },
+    { id: 'r5_color', xPct: 0.7, yPct: 0.46, label: '🎨 Màu' },
+  ],
+  6: [
+    { id: 'r6_launch', xPct: 0.3, yPct: 0.54, label: '🚀 Mã' },
+    { id: 'r6_ignition', xPct: 0.7, yPct: 0.54, label: '🔥 Khởi' },
+  ],
+}
+
+export const ROOM_SECRETS: Record<number, { id: string; xPct: number; yPct: number; label: string }[]> = {
+  1: [
+    { id: 's1_panel', xPct: 0.12, yPct: 0.6, label: '🔧' },
+    { id: 's1_screen', xPct: 0.88, yPct: 0.22, label: '📺' },
+  ],
+  2: [
+    { id: 's2_note', xPct: 0.5, yPct: 0.62, label: '📝' },
+    { id: 's2_crack', xPct: 0.9, yPct: 0.42, label: '🔍' },
+  ],
+  3: [
+    { id: 's3_blueprint', xPct: 0.1, yPct: 0.3, label: '📋' },
+    { id: 's3_logfile', xPct: 0.9, yPct: 0.58, label: '💾' },
+  ],
+  4: [
+    { id: 's4_drawer', xPct: 0.18, yPct: 0.58, label: '🗄️' },
+    { id: 's4_tape', xPct: 0.82, yPct: 0.28, label: '📼' },
+  ],
+  5: [
+    { id: 's5_photo', xPct: 0.14, yPct: 0.35, label: '🖼️' },
+    { id: 's5_locker', xPct: 0.86, yPct: 0.55, label: '🔒' },
   ],
 }

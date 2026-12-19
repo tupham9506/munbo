@@ -33,270 +33,304 @@ export function createRng(seed: number) {
   }
 }
 
+type Rng = ReturnType<typeof createRng>
+
 // ── Puzzle parameter types ──
-// Every puzzle: answer data + aClues/bClues (split constraints for each player)
 
 export interface Room1Params {
-  mirror: { symbols: string[]; digits: number[]; lockOrder: number[]; aClues: string[]; bClues: string[] }
-  painting: { targetCells: number[]; aClues: string[]; bClues: string[] }
-  codeHintA: string
-  codeHintB: string
+  starmap: { positions: number[]; aClues: string[]; bClues: string[] }
+  freq: { values: number[]; aClues: string[]; bClues: string[] }
 }
 
 export interface Room2Params {
-  books: { colors: string[]; correctOrder: number[]; aClues: string[]; bClues: string[] }
-  globe: { targetLat: number; targetLng: number; aClues: string[]; bClues: string[] }
-  lock2AClue: string
-  lock2BClue: string
+  switches: { pattern: boolean[]; aClues: string[]; bClues: string[] }
+  tank: { levels: number[]; aClues: string[]; bClues: string[] }
 }
 
 export interface Room3Params {
-  potion: { elements: string[]; colors: string[]; correctOrder: number[]; aClues: string[]; bClues: string[] }
-  wires: { wireColors: string[]; correctPorts: number[]; aClues: string[]; bClues: string[] }
-  lock3Hour: number
-  lock3Minute: number
+  reactor: { positions: number[]; aClues: string[]; bClues: string[] }
+  wave: { freqs: number[]; aClues: string[]; bClues: string[] }
 }
 
 export interface Room4Params {
-  lock1: { code: string; aClues: string[]; bClues: string[] }
-  lock2: { symbols: string[]; aClues: string[]; bClues: string[] }
-  lock3: { hour: number; minute: number; aClue: string; bClue: string }
+  coords: { values: number[]; aClues: string[]; bClues: string[] }
+  dish: { angles: number[]; aClues: string[]; bClues: string[] }
+}
+
+export interface Room5Params {
+  cargo: { weights: number[]; aClues: string[]; bClues: string[] }
+  colorLock: { colors: string[]; aClues: string[]; bClues: string[] }
+}
+
+export interface Room6Params {
+  launch: { code: string; aClues: string[]; bClues: string[] }
+  ignition: { symbols: string[]; order: number[]; aClues: string[]; bClues: string[] }
+}
+
+export interface SecretInfo {
+  id: string; room: number; xPct: number; yPct: number
+  label: string; icon: string; aText: string; bText: string
 }
 
 export interface AllPuzzleParams {
-  room1: Room1Params
-  room2: Room2Params
-  room3: Room3Params
-  room4: Room4Params
+  room1: Room1Params; room2: Room2Params; room3: Room3Params
+  room4: Room4Params; room5: Room5Params; room6: Room6Params
+  secrets: SecretInfo[]
 }
 
 // ── Generation helpers ──
 
-const ALL_SYMBOLS = ['☽', '★', '♦', '☀', '♠', '⚡', '❂', '♣', '◆', '▲']
-const BOOK_COLORS = ['Đỏ', 'Xanh', 'Tím', 'Vàng', 'Trắng']
-const ELEMENTS = ['Lửa', 'Nước', 'Đất', 'Gió']
-const ELEMENT_RIDDLES: Record<string, string[]> = {
-  Lửa: ['Thứ mà bóng tối sợ nhất', 'Sinh từ ma sát, chết trong mưa', 'Đỏ rực khi giận, tàn khi buồn'],
-  Nước: ['Rơi từ trời, chảy về biển', 'Mềm mà phá được đá', 'Trong suốt nhưng nhấn chìm mọi thứ'],
-  Đất: ['Vạn vật đứng trên, không ai nhìn xuống', 'Nặng nề nhưng nuôi sống muôn loài', 'Nền tảng mà ai cũng bước qua'],
-  Gió: ['Không thể thấy, chỉ cảm nhận', 'Lay cây mà không có tay', 'Đi khắp nơi mà không để lại dấu chân'],
-}
-const POTION_COLORS = ['Đỏ', 'Xanh', 'Lục', 'Vàng']
-const WIRE_COLORS = ['Đỏ', 'Xanh', 'Lục', 'Vàng']
-const ROWS = ['A', 'B', 'C', 'D']
+const COLOR_POOL = ['Đỏ', 'Cam', 'Vàng', 'Lục', 'Lam', 'Tím']
+const IGN_SYMBOLS = ['🔴', '🟢', '🔵', '🟡', '⚪']
 
-type Rng = ReturnType<typeof createRng>
-
-// ── Mirror: math relationship clues split between players ──
-
-function genMirrorClues(symbols: string[], digits: number[], rng: Rng) {
-  const pairs = symbols.map((s, i) => ({ s, d: digits[i] }))
-  const sorted = [...pairs].sort((a, b) => a.d - b.d)
-  const [s0, s1, s2, s3] = sorted
-
-  const clues: string[] = []
-  clues.push(`${s0.s} + ${s1.s} = ${s0.d + s1.d}`)
-  clues.push(`${s3.s} - ${s0.s} = ${s3.d - s0.d}`)
-  clues.push(`${s2.s} + ${s3.s} = ${s2.d + s3.d}`)
-  clues.push(`${s0.s} < ${s1.s} < ${s2.s} < ${s3.s}`)
-  clues.push(`${s0.s} là số ${s0.d % 2 === 0 ? 'chẵn' : 'lẻ'}`)
-  clues.push(`${s3.s} là số ${s3.d % 2 === 0 ? 'chẵn' : 'lẻ'}`)
-
-  const shuffled = rng.shuffle(clues)
-  return { aClues: shuffled.slice(0, 3), bClues: shuffled.slice(3, 6) }
-}
-
-// ── Painting: nonogram-style row/column count constraints ──
-
-function genPaintingClues(targetCells: number[], rng: Rng) {
-  const grid = new Array(16).fill(false)
-  targetCells.forEach(i => { grid[i] = true })
-
-  const rowCounts = [0, 1, 2, 3].map(r => targetCells.filter(c => Math.floor(c / 4) === r).length)
-  const colCounts = [0, 1, 2, 3].map(c => targetCells.filter(cell => cell % 4 === c).length)
-
-  const aClues = rowCounts.map((n, i) => `Hàng ${ROWS[i]}: ${n} ô`)
-  const revealA = rng.pick(targetCells)
-  aClues.push(`${ROWS[Math.floor(revealA / 4)]}${(revealA % 4) + 1} sáng`)
-
-  const bClues = colCounts.map((n, i) => `Cột ${i + 1}: ${n} ô`)
-  const remaining = targetCells.filter(c => c !== revealA)
-  const revealB = rng.pick(remaining)
-  bClues.push(`${ROWS[Math.floor(revealB / 4)]}${(revealB % 4) + 1} sáng`)
-
-  return { aClues, bClues }
-}
-
-// ── Books: logic ordering constraints ──
-
-function genBookClues(colors: string[], correctOrder: number[], rng: Rng) {
-  const pos: number[] = new Array(5)
-  correctOrder.forEach((bi, p) => { pos[bi] = p })
-
+function genStarmapClues(positions: number[], rng: Rng) {
   const aClues: string[] = []
   const bClues: string[] = []
+  const revA = rng.nextInt(0, 4)
+  aClues.push(`Hàng ${revA + 1}: cột ${positions[revA] + 1}`)
+  const others = [0, 1, 2, 3, 4].filter(r => r !== revA)
+  const [c1, c2] = rng.shuffle(others)
+  aClues.push(`Hàng ${c1 + 1} ${positions[c1] < positions[c2] ? 'trái hơn' : 'phải hơn'} hàng ${c2 + 1}`)
+  const pRow = rng.pick(others.filter(r => r !== c1))
+  aClues.push(`Hàng ${pRow + 1}: cột ${(positions[pRow] + 1) % 2 === 1 ? 'lẻ (1,3,5)' : 'chẵn (2,4)'}`)
 
-  aClues.push(`${colors[correctOrder[0]]} đứng đầu`)
-  aClues.push(`${colors[correctOrder[4]]} đứng cuối`)
-
-  const adj1 = rng.nextInt(0, 3)
-  aClues.push(`${colors[correctOrder[adj1]]} ngay cạnh ${colors[correctOrder[adj1 + 1]]}`)
-
-  const mid = correctOrder[2]
-  bClues.push(`${colors[mid]} ở chính giữa (vị trí 3)`)
-
-  for (let i = 0; i < 5; i++) {
-    for (let j = i + 1; j < 5; j++) {
-      if (pos[i] < pos[j] && bClues.length < 3) {
-        bClues.push(`${colors[i]} đứng trước ${colors[j]}`)
-      }
-    }
-  }
-  while (bClues.length < 3) {
-    const bi = rng.nextInt(0, 4)
-    bClues.push(`${colors[bi]} ở vị trí ${pos[bi] % 2 === 0 ? 'lẻ' : 'chẵn'} (1,3,5 hoặc 2,4)`)
-  }
-
+  let revB: number
+  do { revB = rng.nextInt(0, 4) } while (revB === revA)
+  bClues.push(`Hàng ${revB + 1}: cột ${positions[revB] + 1}`)
+  const bOthers = [0, 1, 2, 3, 4].filter(r => r !== revA && r !== revB)
+  const [s1, s2] = rng.shuffle(bOthers)
+  bClues.push(`Cột hàng ${s1 + 1} + cột hàng ${s2 + 1} = ${positions[s1] + positions[s2] + 2}`)
+  const rRow = rng.pick(bOthers)
+  bClues.push(`Hàng ${rRow + 1}: cột ${positions[rRow] + 1 <= 3 ? '≤ 3' : '> 3'}`)
   return { aClues, bClues }
 }
 
-// ── Globe: indirect range/property constraints ──
-
-function genGlobeClues(lat: number, lng: number, rng: Rng) {
-  function numClues(val: number, max: number, label: string): string[] {
-    const clues: string[] = []
-    const lo = Math.max(0, val - rng.nextInt(5, 12))
-    const hi = Math.min(max, val + rng.nextInt(5, 12))
-    clues.push(`${label} nằm trong khoảng ${lo}° — ${hi}°`)
-    clues.push(`${label} ${val % 2 === 0 ? 'là số chẵn' : 'là số lẻ'}`)
-    const dsum = String(val).split('').reduce((a, c) => a + parseInt(c), 0)
-    clues.push(`Tổng các chữ số của ${label} = ${dsum}`)
-    return clues
-  }
+function genFreqClues(v: number[], _rng: Rng) {
   return {
-    aClues: numClues(lat, 90, 'Vĩ độ'),
-    bClues: numClues(lng, 180, 'Kinh độ'),
+    aClues: [
+      `F1 + F3 = ${v[0] + v[2]}`,
+      `F2 ${v[1] > v[3] ? '>' : v[1] < v[3] ? '<' : '='} F4`,
+      `F1 là số ${v[0] % 2 === 0 ? 'chẵn' : 'lẻ'}`,
+    ],
+    bClues: [
+      `F2 + F4 = ${v[1] + v[3]}`,
+      `F3 − F1 = ${v[2] - v[0]}`,
+      `F4 ${v[3] > 4 ? '> 4' : '≤ 4'}`,
+    ],
   }
 }
 
-// ── Potion: cryptic riddles + constraint clues ──
-
-function genPotionClues(elements: string[], colors: string[], correctOrder: number[], rng: Rng) {
-  const aClues = correctOrder.map((ei, step) =>
-    `Bước ${step + 1}: ${rng.pick(ELEMENT_RIDDLES[elements[ei]])}`
-  )
-
-  const bClues: string[] = []
-  bClues.push(`Bảng: ${colors.map((c, i) => `${c}=${elements[i]}`).join(', ')}`)
-  const unused = [0, 1, 2, 3].filter(i => !correctOrder.includes(i))[0]
-  bClues.push(`${elements[unused]} KHÔNG được dùng`)
-  if (correctOrder[0] < correctOrder[2]) {
-    bClues.push(`Bước 1 dùng nguyên tố "nhẹ hơn" bước 3 (theo bảng)`)
-  } else {
-    bClues.push(`Bước 1 dùng nguyên tố "nặng hơn" bước 3 (theo bảng)`)
+function genSwitchClues(pattern: boolean[], rng: Rng) {
+  const cnt = (a: number, b: number) => pattern.slice(a, b).filter(Boolean).length
+  const aRev = rng.nextInt(0, 2)
+  const aLink = rng.nextInt(0, 2), bLink = rng.nextInt(3, 5)
+  const bRev = rng.nextInt(3, 5)
+  let aLink2: number, bLink2: number
+  do { aLink2 = rng.nextInt(0, 2) } while (aLink2 === aRev)
+  do { bLink2 = rng.nextInt(3, 5) } while (bLink2 === bRev)
+  return {
+    aClues: [
+      `Switch 1-3: ${cnt(0, 3)} cái BẬT`,
+      `Switch ${aRev + 1} ${pattern[aRev] ? 'BẬT' : 'TẮT'}`,
+      `Switch ${aLink + 1} ${pattern[aLink] === pattern[bLink] ? 'CÙNG' : 'KHÁC'} Switch ${bLink + 1}`,
+    ],
+    bClues: [
+      `Switch 4-6: ${cnt(3, 6)} cái BẬT`,
+      `Switch ${bRev + 1} ${pattern[bRev] ? 'BẬT' : 'TẮT'}`,
+      `Switch ${aLink2 + 1} ${pattern[aLink2] === pattern[bLink2] ? 'CÙNG' : 'KHÁC'} Switch ${bLink2 + 1}`,
+    ],
   }
-
-  return { aClues, bClues }
 }
 
-// ── Wires: constraint-based clues instead of direct answers ──
+function genTankClues(lv: number[], _rng: Rng) {
+  return {
+    aClues: [
+      `Tổng 4 bể = ${lv[0] + lv[1] + lv[2] + lv[3]}`,
+      `Bể 1 ${lv[0] > lv[1] ? '>' : lv[0] < lv[1] ? '<' : '='} Bể 2`,
+      `Bể 3 nằm trong [${Math.max(1, lv[2] - 1)}, ${Math.min(9, lv[2] + 1)}]`,
+    ],
+    bClues: [
+      `Bể 1 + Bể 4 = ${lv[0] + lv[3]}`,
+      `Bể 2: ${lv[1] % 2 === 0 ? 'chẵn' : 'lẻ'}, Bể 3: ${lv[2] % 2 === 0 ? 'chẵn' : 'lẻ'}`,
+      `|Bể 2 − Bể 3| = ${Math.abs(lv[1] - lv[2])}`,
+    ],
+  }
+}
 
-function genWireClues(wireColors: string[], correctPorts: number[], rng: Rng) {
+function genReactorClues(positions: number[], rng: Rng) {
   const aClues: string[] = []
   const bClues: string[] = []
+  const revA = rng.nextInt(0, 3)
+  aClues.push(`Hàng ${revA + 1}: cột ${positions[revA] + 1}`)
+  const otherA = [0, 1, 2, 3].filter(r => r !== revA)
+  const rA = rng.pick(otherA)
+  aClues.push(`Hàng ${rA + 1}: cột ${positions[rA] + 1 <= 2 ? '1 hoặc 2' : '3 hoặc 4'}`)
+  const [cA1, cA2] = rng.shuffle(otherA)
+  aClues.push(`Cột hàng ${cA1 + 1} ${positions[cA1] < positions[cA2] ? '<' : '>'} cột hàng ${cA2 + 1}`)
 
-  const wi0 = rng.nextInt(0, 3)
-  aClues.push(`${wireColors[wi0]} ở cổng ${correctPorts[wi0] % 2 === 1 ? 'lẻ' : 'chẵn'} (${correctPorts[wi0] % 2 === 1 ? '1 hoặc 3' : '2 hoặc 4'})`)
-
-  const wi1 = (wi0 + 1) % 4
-  const wi2 = (wi0 + 2) % 4
-  if (correctPorts[wi1] < correctPorts[wi2]) {
-    aClues.push(`Cổng ${wireColors[wi1]} < cổng ${wireColors[wi2]}`)
-  } else {
-    aClues.push(`Cổng ${wireColors[wi1]} > cổng ${wireColors[wi2]}`)
+  let revB: number
+  do { revB = rng.nextInt(0, 3) } while (revB === revA)
+  bClues.push(`Hàng ${revB + 1}: cột ${positions[revB] + 1}`)
+  const otherB = [0, 1, 2, 3].filter(r => r !== revA && r !== revB)
+  if (otherB.length > 0) {
+    bClues.push(`Hàng ${otherB[0] + 1}: cột ${positions[otherB[0]] % 2 === 0 ? 'lẻ (1,3)' : 'chẵn (2,4)'}`)
   }
-
-  const wi3 = (wi0 + 3) % 4
-  aClues.push(`${wireColors[wi3]} KHÔNG ở cổng ${correctPorts[wi3] === 1 ? 4 : correctPorts[wi3] - 1}`)
-
-  const sorted = wireColors.map((_, i) => i).sort((a, b) => correctPorts[a] - correctPorts[b])
-  bClues.push(`${wireColors[sorted[0]]} ở cổng nhỏ nhất`)
-  bClues.push(`${wireColors[sorted[3]]} ở cổng lớn nhất`)
-
-  const sumPair = rng.shuffle([[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]])[0]
-  bClues.push(`Cổng ${wireColors[sumPair[0]]} + cổng ${wireColors[sumPair[1]]} = ${correctPorts[sumPair[0]] + correctPorts[sumPair[1]]}`)
-
+  const [sB1, sB2] = rng.shuffle([0, 1, 2, 3])
+  bClues.push(`Cột hàng ${sB1 + 1} + cột hàng ${sB2 + 1} = ${positions[sB1] + positions[sB2] + 2}`)
   return { aClues, bClues }
 }
 
-// ── Lock1: math relationship clues between digit positions ──
+function genWaveClues(w: number[], _rng: Rng) {
+  return {
+    aClues: [
+      `W1 + W3 = ${w[0] + w[2]}`,
+      `W2 × 2 ${w[1] * 2 > w[3] ? '>' : w[1] * 2 < w[3] ? '<' : '='} W4`,
+      `W1 ${w[0] > 6 ? '> 6' : '≤ 6'}`,
+    ],
+    bClues: [
+      `W2 + W4 = ${w[1] + w[3]}`,
+      `W3 − W1 = ${w[2] - w[0]}`,
+      `W4: ${w[3] % 2 === 0 ? 'chẵn' : 'lẻ'}, ${w[3] % 3 === 0 ? 'chia hết 3' : 'không chia hết 3'}`,
+    ],
+  }
+}
 
-function genLock1Clues(code: string, rng: Rng) {
+function genCoordsClues(v: number[], _rng: Rng) {
+  const [x1, y1, x2, y2, x3, y3] = v
+  return {
+    aClues: [
+      `X₁ + X₂ = ${x1 + x2}`,
+      `X₃: ${x3 % 2 === 0 ? 'chẵn' : 'lẻ'}, trong [${Math.max(1, x3 - 2)}, ${Math.min(9, x3 + 2)}]`,
+      `X₁ ${x1 > x3 ? '>' : x1 < x3 ? '<' : '='} X₃`,
+    ],
+    bClues: [
+      `Y₁ + Y₃ = ${y1 + y3}`,
+      `Y₂ = ${y2}`,
+      `Y₁ ${y1 > y2 ? '>' : y1 < y2 ? '<' : '='} Y₂`,
+    ],
+  }
+}
+
+function genDishClues(a: number[], _rng: Rng) {
+  return {
+    aClues: [
+      `Chảo 1 + Chảo 2 = ${a[0] + a[1]}°`,
+      `Chảo 3 ${a[2] > 180 ? '> 180°' : '≤ 180°'}`,
+      `Chảo 1 chia hết ${a[0] % 60 === 0 ? '60' : a[0] % 90 === 0 ? '90' : '30'}`,
+    ],
+    bClues: [
+      `Chảo 2 − Chảo 3 = ${a[1] - a[2]}°`,
+      `Chảo 1 ${a[0] > a[2] ? '>' : a[0] < a[2] ? '<' : '='} Chảo 3`,
+      `Chảo 2 chia hết ${a[1] % 60 === 0 ? '60' : a[1] % 90 === 0 ? '90' : '30'}`,
+    ],
+  }
+}
+
+function genCargoClues(weights: number[], rng: Rng) {
+  const labels = ['A', 'B', 'C', 'D', 'E']
+  const sorted = weights.map((w, i) => ({ w, i })).sort((a, b) => a.w - b.w)
+  const [pi, pj] = rng.shuffle([0, 1, 2, 3, 4]).slice(0, 2)
+  const bRev = rng.nextInt(0, 4)
+  const pk = rng.pick([0, 1, 2, 3, 4].filter(x => x !== bRev))
+  return {
+    aClues: [
+      `${labels[pi]} + ${labels[pj]} = ${weights[pi] + weights[pj]}`,
+      `${labels[sorted[0].i]} nhẹ nhất`,
+      `${labels[sorted[4].i]} nặng nhất`,
+    ],
+    bClues: [
+      `${labels[bRev]} = ${weights[bRev]} kg`,
+      `${labels[pk]}: ${weights[pk] % 2 === 0 ? 'chẵn' : 'lẻ'}`,
+      `${labels[sorted[1].i]} nhẹ thứ 2`,
+    ],
+  }
+}
+
+function genColorClues(colors: string[], rng: Rng) {
+  const not2 = rng.shuffle(COLOR_POOL.filter(c => c !== colors[1])).slice(0, 3)
+  const not3 = rng.shuffle(COLOR_POOL.filter(c => c !== colors[2])).slice(0, 3)
+  return {
+    aClues: [
+      `Ô 1 = ${colors[0]}`,
+      `Ô 3 = ${colors[2]}`,
+      `Ô 2 KHÔNG phải: ${not2.join(', ')}`,
+    ],
+    bClues: [
+      `Ô 2 = ${colors[1]}`,
+      `Ô 4 = ${colors[3]}`,
+      `Ô 3 KHÔNG phải: ${not3.join(', ')}`,
+    ],
+  }
+}
+
+function genLaunchClues(code: string, _rng: Rng) {
   const d = code.split('').map(Number)
-  const aClues: string[] = []
-  const bClues: string[] = []
-
-  const pairs = rng.shuffle([[0, 3], [1, 4], [2, 5]])
-  aClues.push(`Vị trí ${pairs[0][0] + 1} + vị trí ${pairs[0][1] + 1} = ${d[pairs[0][0]] + d[pairs[0][1]]}`)
-  aClues.push(`Vị trí ${pairs[1][0] + 1} ${d[pairs[1][0]] > d[pairs[1][1]] ? '>' : d[pairs[1][0]] < d[pairs[1][1]] ? '<' : '='} vị trí ${pairs[1][1] + 1}`)
-  aClues.push(`Vị trí ${pairs[2][0] + 1} là số ${d[pairs[2][0]] % 2 === 0 ? 'chẵn' : 'lẻ'}`)
-
-  const total = d.reduce((a, b) => a + b, 0)
-  bClues.push(`Tổng 6 số = ${total}`)
-  const tripleIdx = rng.shuffle([0, 1, 2, 3, 4, 5]).slice(0, 3).sort((a, b) => a - b)
-  bClues.push(`Vị trí ${tripleIdx.map(i => i + 1).join('+')} = ${tripleIdx.reduce((s, i) => s + d[i], 0)}`)
-  const singleIdx = rng.nextInt(0, 5)
-  bClues.push(`Vị trí ${singleIdx + 1} ${d[singleIdx] > 5 ? '> 5' : d[singleIdx] < 5 ? '< 5' : '= 5'}`)
-
-  return { aClues, bClues }
-}
-
-// ── Lock2: positional logic clues ──
-
-function genLock2Clues(symbols: string[], rng: Rng) {
-  const aClues: string[] = []
-  const bClues: string[] = []
-
-  const revealA = rng.nextInt(0, 5)
-  aClues.push(`Vị trí ${revealA + 1} = ${symbols[revealA]}`)
-
-  let pairA: number[]
-  do { pairA = [rng.nextInt(0, 5), rng.nextInt(0, 5)] } while (pairA[0] === pairA[1])
-  if (pairA[0] < pairA[1]) {
-    aClues.push(`${symbols[pairA[0]]} đứng trước ${symbols[pairA[1]]}`)
-  } else {
-    aClues.push(`${symbols[pairA[0]]} đứng sau ${symbols[pairA[1]]}`)
+  return {
+    aClues: [
+      `Vị trí 1+2+3 = ${d[0] + d[1] + d[2]}`,
+      `Vị trí 1: ${d[0] % 2 === 0 ? 'chẵn' : 'lẻ'}`,
+      `Vị trí 2 ${d[1] > d[2] ? '>' : d[1] < d[2] ? '<' : '='} vị trí 3`,
+    ],
+    bClues: [
+      `Vị trí 4+5+6 = ${d[3] + d[4] + d[5]}`,
+      `Vị trí 6: ${d[5] % 2 === 0 ? 'chẵn' : 'lẻ'}`,
+      `Vị trí 4 ${d[3] > d[4] ? '>' : d[3] < d[4] ? '<' : '='} vị trí 5`,
+    ],
   }
-
-  const oddSyms = symbols.filter((_, i) => i % 2 === 0)
-  aClues.push(`Ở vị trí lẻ (1,3,5): ${oddSyms.join(' ')}`)
-
-  let revealB = rng.nextInt(0, 5)
-  while (revealB === revealA) revealB = rng.nextInt(0, 5)
-  bClues.push(`Vị trí ${revealB + 1} = ${symbols[revealB]}`)
-
-  let pairB: number[]
-  do { pairB = [rng.nextInt(0, 5), rng.nextInt(0, 5)] } while (pairB[0] === pairB[1] || (pairB[0] === pairA[0] && pairB[1] === pairA[1]))
-  const adj = Math.abs(pairB[0] - pairB[1]) === 1
-  bClues.push(`${symbols[pairB[0]]} ${adj ? 'ngay cạnh' : 'KHÔNG cạnh'} ${symbols[pairB[1]]}`)
-
-  const evenSyms = symbols.filter((_, i) => i % 2 === 1)
-  bClues.push(`Ở vị trí chẵn (2,4,6): ${evenSyms.join(' ')}`)
-
-  return { aClues, bClues }
 }
 
-// ── Clock: indirect time clues ──
+function genIgnitionClues(order: number[], symbols: string[], _rng: Rng) {
+  return {
+    aClues: [
+      `Bước 1: nhấn ${symbols[order[0]]}`,
+      `Bước 3: nhấn ${symbols[order[2]]}`,
+      `${symbols[order[1]]} trước ${symbols[order[3]]}`,
+    ],
+    bClues: [
+      `Bước 2: nhấn ${symbols[order[1]]}`,
+      `Bước 5: nhấn ${symbols[order[4]]}`,
+      `${symbols[order[3]]} sau ${symbols[order[2]]}`,
+    ],
+  }
+}
 
-function genClockClues(hour: number, minute: number) {
-  const minNum = minute === 0 ? 12 : minute / 5
-  const aClue = minute === 0
-    ? 'Kim phút chỉ đỉnh đồng hồ (số 12)'
-    : `Kim phút: lấy ${minNum > 6 ? `${12} trừ ${12 - minNum}` : `${minNum - 1} cộng 1`}`
-  const bClue = hour <= 6
-    ? `Kim giờ: nhỏ hơn 7, ${hour % 2 === 0 ? 'là số chẵn' : 'là số lẻ'}, ${hour > 3 ? '> 3' : '≤ 3'}`
-    : `Kim giờ: lớn hơn 6, ${hour % 2 === 0 ? 'là số chẵn' : 'là số lẻ'}, ${hour > 9 ? '> 9' : '≤ 9'}`
-  return { aClue, bClue }
+// ── Secrets ──
+
+function genSecrets(p: Omit<AllPuzzleParams, 'secrets'>, rng: Rng): SecretInfo[] {
+  const lc = p.room6.launch.code.split('').map(Number)
+  const rRow = rng.nextInt(0, 3)
+  return [
+    { id: 's1_panel', room: 1, xPct: 0.12, yPct: 0.6, label: '🔧', icon: '🔧',
+      aText: `[Bảng mạch] Switch 4-6: ${p.room2.switches.pattern.slice(3).filter(Boolean).length} BẬT`,
+      bText: `[Bảng mạch] Switch 1-3: ${p.room2.switches.pattern.slice(0, 3).filter(Boolean).length} BẬT` },
+    { id: 's1_screen', room: 1, xPct: 0.88, yPct: 0.22, label: '📺', icon: '📺',
+      aText: `[Màn hình] Mã phóng vị trí 1 = ${lc[0]}`,
+      bText: `[Màn hình] Mã phóng vị trí 2 = ${lc[1]}` },
+    { id: 's2_note', room: 2, xPct: 0.5, yPct: 0.62, label: '📝', icon: '📝',
+      aText: `[Ghi chú] Lõi hàng ${rRow + 1}: cột ${p.room3.reactor.positions[rRow] + 1}`,
+      bText: `[Ghi chú] Sóng W1 khoảng [${Math.max(1, p.room3.wave.freqs[0] - 2)}, ${Math.min(12, p.room3.wave.freqs[0] + 2)}]` },
+    { id: 's2_crack', room: 2, xPct: 0.9, yPct: 0.42, label: '🔍', icon: '🔍',
+      aText: `[Vết nứt] Mã phóng vị trí 3 = ${lc[2]}`,
+      bText: `[Vết nứt] Mã phóng vị trí 4 = ${lc[3]}` },
+    { id: 's3_blueprint', room: 3, xPct: 0.1, yPct: 0.3, label: '📋', icon: '📋',
+      aText: `[Bản vẽ] Tọa độ X₁ = ${p.room4.coords.values[0]}`,
+      bText: `[Bản vẽ] Tọa độ Y₃ = ${p.room4.coords.values[5]}` },
+    { id: 's3_logfile', room: 3, xPct: 0.9, yPct: 0.58, label: '💾', icon: '💾',
+      aText: `[Log] Mã phóng vị trí 5 = ${lc[4]}`,
+      bText: `[Log] Mã phóng tổng 6 số = ${lc.reduce((a, b) => a + b, 0)}` },
+    { id: 's4_drawer', room: 4, xPct: 0.18, yPct: 0.58, label: '🗄️', icon: '🗄️',
+      aText: `[Ngăn kéo] Khóa màu Ô 2 = ${p.room5.colorLock.colors[1]}`,
+      bText: `[Ngăn kéo] Khóa màu Ô 3 = ${p.room5.colorLock.colors[2]}` },
+    { id: 's4_tape', room: 4, xPct: 0.82, yPct: 0.28, label: '📼', icon: '📼',
+      aText: `[Băng] Mã phóng vị trí 6 = ${lc[5]}`,
+      bText: `[Băng] Mã phóng vị trí 1 ${lc[0] > 5 ? '> 5' : '≤ 5'}` },
+    { id: 's5_photo', room: 5, xPct: 0.14, yPct: 0.35, label: '🖼️', icon: '🖼️',
+      aText: `[Ảnh] Khởi động bước 4: ${p.room6.ignition.symbols[p.room6.ignition.order[3]]}`,
+      bText: `[Ảnh] ${p.room6.ignition.symbols[p.room6.ignition.order[0]]} trước ${p.room6.ignition.symbols[p.room6.ignition.order[4]]}` },
+    { id: 's5_locker', room: 5, xPct: 0.86, yPct: 0.55, label: '🔒', icon: '🔒',
+      aText: `[Tủ] 3 số đầu mã phóng: ${lc[0] > lc[1] ? 'giảm' : 'tăng'} rồi ${lc[1] > lc[2] ? 'giảm' : 'tăng'}`,
+      bText: `[Tủ] 3 số cuối mã phóng tổng = ${lc[3] + lc[4] + lc[5]}, số giữa ${lc[4] % 2 === 0 ? 'chẵn' : 'lẻ'}` },
+  ]
 }
 
 // ── Main generation ──
@@ -304,150 +338,113 @@ function genClockClues(hour: number, minute: number) {
 export function generatePuzzles(roomId: string): AllPuzzleParams {
   const rng = createRng(hashString(roomId))
 
-  // ── Room 1: Mirror ──
-  const r1Symbols = rng.shuffle(ALL_SYMBOLS).slice(0, 4)
-  const pool = rng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 4).sort((a, b) => a - b)
-  const r1Digits = rng.shuffle([...pool])
-  const r1LockOrder = rng.shuffle([0, 1, 2, 3])
-  const mirrorClues = genMirrorClues(r1Symbols, r1Digits, rng)
+  const starmapPos = rng.shuffle([0, 1, 2, 3, 4])
+  const freqValues = [rng.nextInt(1, 8), rng.nextInt(1, 8), rng.nextInt(1, 8), rng.nextInt(1, 8)]
+  const switchPattern = Array.from({ length: 6 }, () => rng.next() > 0.5)
+  const tankLevels = [rng.nextInt(1, 9), rng.nextInt(1, 9), rng.nextInt(1, 9), rng.nextInt(1, 9)]
+  const reactorPos = rng.shuffle([0, 1, 2, 3])
+  const waveFreqs = [rng.nextInt(1, 12), rng.nextInt(1, 12), rng.nextInt(1, 12), rng.nextInt(1, 12)]
+  const coordValues = Array.from({ length: 6 }, () => rng.nextInt(1, 9))
+  const dishAngles = Array.from({ length: 3 }, () => rng.nextInt(0, 11) * 30)
+  const cargoWeights = rng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 5)
+  const lockColors = Array.from({ length: 4 }, () => rng.pick(COLOR_POOL))
+  const launchCode = Array.from({ length: 6 }, () => rng.nextInt(1, 9)).join('')
+  const ignSymbols = rng.shuffle([...IGN_SYMBOLS])
+  const ignOrder = rng.shuffle([0, 1, 2, 3, 4])
 
-  // ── Room 1: Painting (nonogram-style, 6 cells) ──
-  const allCells = Array.from({ length: 16 }, (_, i) => i)
-  const targetCells = rng.shuffle(allCells).slice(0, 6).sort((a, b) => a - b)
-  const paintingClues = genPaintingClues(targetCells, rng)
-
-  // ── Room 1: Code hints for Room 4 (indirect) ──
-  const r4Code = Array.from({ length: 6 }, () => rng.nextInt(1, 9)).join('')
-  const d = r4Code.split('').map(Number)
-  const codeHintA = `Nửa sau (vị trí 4,5,6): tổng=${d[3] + d[4] + d[5]}, số ${d[3] % 2 === 0 ? 'đầu chẵn' : 'đầu lẻ'}, số cuối ${d[5] > 5 ? '> 5' : '≤ 5'}`
-  const codeHintB = `Nửa đầu (vị trí 1,2,3): tổng=${d[0] + d[1] + d[2]}, số ${d[0] % 2 === 0 ? 'đầu chẵn' : 'đầu lẻ'}, số cuối ${d[2] > 5 ? '> 5' : '≤ 5'}`
-
-  // ── Room 2: Books ──
-  const bookNumbers = rng.shuffle([1, 2, 3, 4, 5])
-  const correctBookOrder = bookNumbers.map((n, i) => ({ n, i })).sort((a, b) => a.n - b.n).map(x => x.i)
-  const bookClues = genBookClues([...BOOK_COLORS], correctBookOrder, rng)
-
-  // ── Room 2: Globe ──
-  const actualLat = rng.nextInt(15, 75)
-  const actualLng = rng.nextInt(20, 160)
-  const globeClues = genGlobeClues(actualLat, actualLng, rng)
-
-  // ── Room 2: Lock2 symbols for Room 4 ──
-  const lock2Symbols = rng.shuffle(ALL_SYMBOLS).slice(0, 6)
-  const lock2Shuffle = rng.shuffle([0, 1, 2, 3, 4, 5])
-  const lock2APos = lock2Shuffle.slice(0, 3).sort((a, b) => a - b)
-  const lock2BPos = lock2Shuffle.slice(3, 6).sort((a, b) => a - b)
-
-  // ── Room 3: Potion ──
-  const potionColorMap = rng.shuffle([...POTION_COLORS])
-  const potionOrder = rng.shuffle([0, 1, 2, 3]).slice(0, 3)
-  const potionClues = genPotionClues([...ELEMENTS], potionColorMap, potionOrder, rng)
-
-  // ── Room 3: Wires ──
-  const wirePorts = rng.shuffle([1, 2, 3, 4])
-  const wireClues = genWireClues([...WIRE_COLORS], wirePorts, rng)
-
-  // ── Room 3/4: Clock ──
-  const lock3Hour = rng.nextInt(1, 12)
-  const lock3Minute = rng.nextInt(0, 11) * 5
-  const clockClues = genClockClues(lock3Hour, lock3Minute)
-
-  // ── Room 4: Lock1 ──
-  const lock1Clues = genLock1Clues(r4Code, rng)
-
-  // ── Room 4: Lock2 ──
-  const lock2Clues = genLock2Clues(lock2Symbols, rng)
-
-  return {
+  const base = {
     room1: {
-      mirror: { symbols: r1Symbols, digits: r1Digits, lockOrder: r1LockOrder, ...mirrorClues },
-      painting: { targetCells, ...paintingClues },
-      codeHintA,
-      codeHintB,
+      starmap: { positions: starmapPos, ...genStarmapClues(starmapPos, rng) },
+      freq: { values: freqValues, ...genFreqClues(freqValues, rng) },
     },
     room2: {
-      books: { colors: [...BOOK_COLORS], correctOrder: correctBookOrder, ...bookClues },
-      globe: { targetLat: actualLat, targetLng: actualLng, ...globeClues },
-      lock2AClue: `Vị trí ${lock2APos.map(i => i + 1).join(', ')}: ${lock2APos.map(i => lock2Symbols[i]).join('  ')}`,
-      lock2BClue: `Vị trí ${lock2BPos.map(i => i + 1).join(', ')}: ${lock2BPos.map(i => lock2Symbols[i]).join('  ')}`,
+      switches: { pattern: switchPattern, ...genSwitchClues(switchPattern, rng) },
+      tank: { levels: tankLevels, ...genTankClues(tankLevels, rng) },
     },
     room3: {
-      potion: { elements: [...ELEMENTS], colors: potionColorMap, correctOrder: potionOrder, ...potionClues },
-      wires: { wireColors: [...WIRE_COLORS], correctPorts: wirePorts, ...wireClues },
-      lock3Hour,
-      lock3Minute,
+      reactor: { positions: reactorPos, ...genReactorClues(reactorPos, rng) },
+      wave: { freqs: waveFreqs, ...genWaveClues(waveFreqs, rng) },
     },
     room4: {
-      lock1: { code: r4Code, ...lock1Clues },
-      lock2: { symbols: lock2Symbols, ...lock2Clues },
-      lock3: { hour: lock3Hour, minute: lock3Minute, ...clockClues },
+      coords: { values: coordValues, ...genCoordsClues(coordValues, rng) },
+      dish: { angles: dishAngles, ...genDishClues(dishAngles, rng) },
+    },
+    room5: {
+      cargo: { weights: cargoWeights, ...genCargoClues(cargoWeights, rng) },
+      colorLock: { colors: lockColors, ...genColorClues(lockColors, rng) },
+    },
+    room6: {
+      launch: { code: launchCode, ...genLaunchClues(launchCode, rng) },
+      ignition: { symbols: ignSymbols, order: ignOrder, ...genIgnitionClues(ignOrder, ignSymbols, rng) },
     },
   }
+
+  return { ...base, secrets: genSecrets(base, rng) }
 }
 
 // ── Journal ──
 
-export interface JournalEntry {
-  text: string
-  visibleTo: 'all' | 'A' | 'B'
-  room: number
-  icon: string
+export interface JournalEntry { text: string; visibleTo: 'all' | 'A' | 'B'; room: number; icon: string }
+
+export function getJournalEntries(
+  params: AllPuzzleParams,
+  solved: Record<string, boolean>,
+  secrets: Record<string, Record<string, unknown>>,
+  role: Role,
+): JournalEntry[] {
+  const e: JournalEntry[] = []
+
+  if (solved.r1_starmap) e.push({ text: 'Bản đồ sao hé lộ vị trí của trạm...', visibleTo: 'all', room: 1, icon: '⭐' })
+  if (solved.r1_freq) {
+    e.push({ text: 'Tần số kỳ lạ: ai đó trên trạm đang gọi cứu.', visibleTo: 'all', room: 1, icon: '📻' })
+    e.push({ text: `Tần số phụ: W2 ≈ ${params.room3.wave.freqs[1]}`, visibleTo: 'A', room: 1, icon: '📊' })
+    e.push({ text: `Tần số phụ: W3 ≈ ${params.room3.wave.freqs[2]}`, visibleTo: 'B', room: 1, icon: '📊' })
+  }
+  if (solved.r2_switches) e.push({ text: 'Hệ thống oxy hoạt động trở lại.', visibleTo: 'all', room: 2, icon: '🫧' })
+  if (solved.r2_tank) {
+    e.push({ text: 'Bể phản ứng ổn định. Dữ liệu trên màn hình...', visibleTo: 'all', room: 2, icon: '🧪' })
+    e.push({ text: `Bể ghi nhận: Chảo 1 ≈ ${params.room4.dish.angles[0]}°`, visibleTo: 'A', room: 2, icon: '📡' })
+    e.push({ text: `Bể ghi nhận: Chảo 3 ≈ ${params.room4.dish.angles[2]}°`, visibleTo: 'B', room: 2, icon: '📡' })
+  }
+  if (solved.r3_reactor) e.push({ text: 'Lõi năng lượng cung cấp đủ cho động cơ.', visibleTo: 'all', room: 3, icon: '⚡' })
+  if (solved.r3_wave) {
+    e.push({ text: 'Sóng cộng hưởng mở khóa hệ thống liên lạc.', visibleTo: 'all', room: 3, icon: '🌊' })
+    e.push({ text: `Hàng ${rng_pick_cargo_hint(params)} thùng nặng ${params.room5.cargo.weights[0]} kg`, visibleTo: 'A', room: 3, icon: '📦' })
+    e.push({ text: `Hàng Ô 1 khóa màu: ${params.room5.colorLock.colors[0]}`, visibleTo: 'B', room: 3, icon: '🎨' })
+  }
+  if (solved.r4_coords) e.push({ text: 'Tọa độ SOS đã được gửi!', visibleTo: 'all', room: 4, icon: '📍' })
+  if (solved.r4_dish) e.push({ text: 'Chảo vệ tinh bắt được tín hiệu Trái Đất!', visibleTo: 'all', room: 4, icon: '📡' })
+  if (solved.r5_cargo) e.push({ text: 'Hàng hóa đúng vị trí, lộ ra lối thoát.', visibleTo: 'all', room: 5, icon: '📦' })
+  if (solved.r5_color) e.push({ text: 'Khóa màu mở ra khoang thoát hiểm.', visibleTo: 'all', room: 5, icon: '🎨' })
+
+  for (const secret of params.secrets) {
+    const sf = secrets[secret.id] as Record<string, unknown> | undefined
+    if (role === 'A' && sf?.foundA) e.push({ text: secret.aText, visibleTo: 'A', room: secret.room, icon: secret.icon })
+    if (role === 'B' && sf?.foundB) e.push({ text: secret.bText, visibleTo: 'B', room: secret.room, icon: secret.icon })
+  }
+
+  return e.filter(x => x.visibleTo === 'all' || x.visibleTo === role)
 }
 
-export function getJournalEntries(params: AllPuzzleParams, solved: Record<string, boolean>, role: Role): JournalEntry[] {
-  const entries: JournalEntry[] = []
-
-  if (solved.r1_mirror) {
-    entries.push({ text: 'Gương soi hé lộ bí mật. Những con số ẩn sau biểu tượng...', visibleTo: 'all', room: 1, icon: '🪞' })
-  }
-
-  if (solved.r1_painting) {
-    entries.push({ text: 'Ngăn bí mật sau bức tranh chứa mảnh giấy rách...', visibleTo: 'all', room: 1, icon: '🖼️' })
-    entries.push({ text: `📜 ${params.room1.codeHintA}`, visibleTo: 'A', room: 1, icon: '📜' })
-    entries.push({ text: `📜 ${params.room1.codeHintB}`, visibleTo: 'B', room: 1, icon: '📜' })
-  }
-
-  if (solved.r2_books) {
-    entries.push({ text: 'Sau kệ sách: trang giấy ghi manh mối tọa độ...', visibleTo: 'all', room: 2, icon: '📚' })
-    params.room2.globe.aClues.forEach(c =>
-      entries.push({ text: `📐 ${c}`, visibleTo: 'A', room: 2, icon: '📐' }))
-    params.room2.globe.bClues.forEach(c =>
-      entries.push({ text: `📐 ${c}`, visibleTo: 'B', room: 2, icon: '📐' }))
-  }
-
-  if (solved.r2_globe) {
-    entries.push({ text: 'Quả cầu mở ra: mảnh bản đồ với ký hiệu cổ...', visibleTo: 'all', room: 2, icon: '🌍' })
-    entries.push({ text: `🔮 Mảnh bản đồ: ${params.room2.lock2AClue}`, visibleTo: 'A', room: 2, icon: '🔮' })
-    entries.push({ text: `🔮 Mảnh bản đồ: ${params.room2.lock2BClue}`, visibleTo: 'B', room: 2, icon: '🔮' })
-  }
-
-  if (solved.r3_potion) {
-    entries.push({ text: 'Bóng ma hiện từ nồi thuốc, thì thầm về thời gian...', visibleTo: 'all', room: 3, icon: '👻' })
-  }
-
-  if (solved.r3_wires) {
-    entries.push({ text: 'Màn hình sáng lên, nhấp nháy thông điệp bí ẩn...', visibleTo: 'all', room: 3, icon: '🔌' })
-    entries.push({ text: `🕐 ${params.room4.lock3.aClue}`, visibleTo: 'A', room: 3, icon: '🕐' })
-    entries.push({ text: `🕐 ${params.room4.lock3.bClue}`, visibleTo: 'B', room: 3, icon: '🕐' })
-  }
-
-  return entries.filter(e => e.visibleTo === 'all' || e.visibleTo === role)
+function rng_pick_cargo_hint(p: Omit<AllPuzzleParams, 'secrets'>) {
+  const labels = ['A', 'B', 'C', 'D', 'E']
+  return labels[p.room5.cargo.weights.indexOf(Math.min(...p.room5.cargo.weights))]
 }
 
 // ── Room solve check ──
 
 export const ROOM_PUZZLES: Record<number, string[]> = {
-  1: ['r1_mirror', 'r1_painting'],
-  2: ['r2_books', 'r2_globe'],
-  3: ['r3_potion', 'r3_wires'],
-  4: ['r4_lock1', 'r4_lock2', 'r4_lock3'],
+  1: ['r1_starmap', 'r1_freq'],
+  2: ['r2_switches', 'r2_tank'],
+  3: ['r3_reactor', 'r3_wave'],
+  4: ['r4_coords', 'r4_dish'],
+  5: ['r5_cargo', 'r5_color'],
+  6: ['r6_launch', 'r6_ignition'],
 }
 
 export function isRoomSolved(room: number, puzzles: Record<string, { solved?: boolean }>): boolean {
   return ROOM_PUZZLES[room]?.every(id => puzzles[id]?.solved) ?? false
 }
-
-// ── Shared component props ──
 
 export interface RoomProps {
   role: Role
