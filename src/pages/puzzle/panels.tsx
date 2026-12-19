@@ -454,7 +454,7 @@ export function Lock2Panel({ role, params, state, onUpdate, onBack }: {
 
   function place(slot: number, sym: string) {
     if (solved) return
-    const next = [...sequence]; next[slot] = next[slot] === sym ? null : sym
+    const next = [...sequence]; next[slot] = next[slot] === sym ? '' : sym
     sync({ sequence: next, solved: next.every((s, i) => s === symbols[i]) })
   }
 
