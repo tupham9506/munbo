@@ -20,32 +20,21 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick, 
   useEffect(() => {
     if (!containerRef.current) return
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2)
-    const cw = containerRef.current.clientWidth
-    const ch = Math.min(containerRef.current.clientHeight, 400)
-
     const game = new Phaser.Game({
       type: Phaser.CANVAS,
       parent: containerRef.current,
-      width: cw * dpr,
-      height: ch * dpr,
       backgroundColor: '#0a0a14',
       scale: {
-        mode: Phaser.Scale.NONE,
+        mode: Phaser.Scale.RESIZE,
+        width: containerRef.current.clientWidth,
+        height: Math.min(containerRef.current.clientHeight, 400),
         autoCenter: Phaser.Scale.CENTER_HORIZONTALLY,
       },
       scene: [Room1Scene, Room2Scene, Room3Scene, Room4Scene],
       autoFocus: false,
       input: { activePointers: 2, touch: { capture: false } },
-      render: { antialias: true, pixelArt: false },
+      render: { antialias: true },
     })
-
-    // Scale canvas via CSS for crisp Retina rendering
-    const canvas = containerRef.current.querySelector('canvas')
-    if (canvas) {
-      canvas.style.width = cw + 'px'
-      canvas.style.height = ch + 'px'
-    }
 
     gameRef.current = game
     return () => { game.destroy(true); gameRef.current = null }

@@ -136,23 +136,25 @@ function addCandle(scene: Phaser.Scene, x: number, y: number, tall = false) {
   g.fillCircle(x - 3, y + 2, 2)
   g.fillCircle(x + 2, y + 5, 1.5)
 
-  // Flame
+  // Flame (outer)
   const flame = scene.add.graphics()
-  flame.fillStyle(0xffcc44, 0.9)
+  flame.fillStyle(0xffcc44, 0.8)
   flame.fillEllipse(x, y - ch / 2 - 6, 6, 10)
-  flame.fillStyle(0xffffff, 0.6)
-  flame.fillEllipse(x, y - ch / 2 - 5, 3, 5)
+  // Flame (inner white core)
+  flame.fillStyle(0xffeedd, 0.5)
+  flame.fillEllipse(x, y - ch / 2 - 5, 3, 6)
 
   // Glow
-  const glow = scene.add.circle(x, y - ch / 2 - 4, tall ? 50 : 35, 0xd4a853, 0.04)
+  const glow = scene.add.circle(x, y - ch / 2 - 4, tall ? 45 : 30, 0xd4a853, 0.04)
 
   scene.tweens.add({
-    targets: flame, scaleX: { from: 0.7, to: 1.2 }, scaleY: { from: 0.9, to: 1.3 },
-    alpha: { from: 0.7, to: 1 }, duration: 300 + Math.random() * 300, yoyo: true, repeat: -1,
+    targets: flame, scaleX: { from: 0.9, to: 1.1 }, scaleY: { from: 0.95, to: 1.1 },
+    alpha: { from: 0.75, to: 1 },
+    duration: 800 + Math.random() * 200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
   })
   scene.tweens.add({
-    targets: glow, alpha: { from: 0.02, to: 0.07 }, scale: { from: 0.9, to: 1.15 },
-    duration: 500 + Math.random() * 400, yoyo: true, repeat: -1,
+    targets: glow, alpha: { from: 0.03, to: 0.06 },
+    duration: 1200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
   })
 }
 
