@@ -53,7 +53,7 @@ export function MirrorPanel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room1']['mirror']; state: { solved: boolean; inputs: (number | null)[] }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { symbols, digits, lockOrder } = params
+  const { symbols, digits, lockOrder, riddles } = params
   const { solved, inputs = [null, null, null, null] } = state || { solved: false, inputs: [null, null, null, null] }
 
   function set(slot: number, v: number) {
@@ -66,20 +66,23 @@ export function MirrorPanel({ role, params, state, onUpdate, onBack }: {
     <Panel title="🪞 Gương Soi" onBack={onBack} solved={solved}>
       {role === 'A' ? (
         <>
-          <Text c="#8b8778" size="xs" mb="md">Gương hé lộ ý nghĩa biểu tượng. Đọc cho đồng đội!</Text>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-            {symbols.map((s, i) => (
-              <div key={i} style={{ padding: '12px 10px', borderRadius: 12, textAlign: 'center', background: 'rgba(212,168,83,0.06)', border: '1px solid rgba(212,168,83,0.1)' }}>
-                <Text size="1.8rem">{s}</Text>
-                <Text size="lg" fw={800} c="#d4a853" mt={2}>→ {digits[i]}</Text>
+          <Text c="#8b8778" size="xs" mb="md">Gương hiện câu đố về biểu tượng. Suy luận và đọc cho đồng đội!</Text>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {riddles.map((r, i) => (
+              <div key={i} style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(212,168,83,0.06)', border: '1px solid rgba(212,168,83,0.1)' }}>
+                <Text size="xs" c="#555" mb={2}>Câu đố {i + 1}:</Text>
+                <Text size="sm" c="#d4a853" fw={600}>"{r}"</Text>
               </div>
             ))}
           </div>
-          <Text c="#555" size="xs" mt="md" ta="center">Đồng đội đang thấy ổ khóa – cho họ biết số!</Text>
+          <div style={{ padding: 10, borderRadius: 10, marginTop: 12, background: 'rgba(212,168,83,0.04)', border: '1px dashed rgba(212,168,83,0.15)' }}>
+            <Text size="xs" c="#8b8778">Biểu tượng: {symbols.join('  ')}</Text>
+            <Text size="xs" c="#555" mt={2}>Mỗi biểu tượng = 1 số (1-9). Suy luận từ các mối quan hệ trên!</Text>
+          </div>
         </>
       ) : (
         <>
-          <Text c="#8b8778" size="xs" mb="md">Nhập số tương ứng mỗi biểu tượng. Hỏi đồng đội!</Text>
+          <Text c="#8b8778" size="xs" mb="md">Nhập số cho mỗi biểu tượng. Đồng đội có câu đố — cùng suy luận!</Text>
           <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
             {lockOrder.map((si, i) => <Digit key={i} symbol={symbols[si]} value={inputs[i]} onChange={v => set(i, v)} disabled={solved} />)}
           </div>
@@ -94,9 +97,10 @@ export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room1']['painting']; state: { solved: boolean; cells: boolean[] }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { targetCells, aCells, bCells } = params
+  const { targetCells, aCells, bCells, hintA, hintB } = params
   const { solved, cells = new Array(16).fill(false) } = state || { solved: false, cells: new Array(16).fill(false) }
   const myCells = role === 'A' ? aCells : bCells
+  const myHint = role === 'A' ? hintA : hintB
   const rows = ['A', 'B', 'C', 'D']
 
   function toggle(idx: number) {
@@ -107,8 +111,11 @@ export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
 
   return (
     <Panel title="🖼️ Bức Tranh Bí Ẩn" onBack={onBack} solved={solved}>
-      <Text c="#8b8778" size="xs" mb="xs">8 điểm sáng: bạn thấy 4 (viền vàng), đồng đội thấy 4 khác.</Text>
-      <Text c="#d4a853" size="xs" mb="md" ta="center">Mô tả vị trí cho nhau!</Text>
+      <Text c="#8b8778" size="xs" mb="xs">8 điểm sáng: bạn thấy 3 (viền vàng) + 1 ô ẩn phải suy luận.</Text>
+      <div style={{ padding: 8, borderRadius: 8, marginBottom: 10, background: 'rgba(212,168,83,0.06)', border: '1px dashed rgba(212,168,83,0.15)' }}>
+        <Text size="xs" c="#d4a853" fw={600}>📜 Gợi ý ô ẩn của bạn: {myHint}</Text>
+      </div>
+      <Text c="#d4a853" size="xs" mb="md" ta="center">Mô tả vị trí cho nhau! Đồng đội cũng có 1 ô ẩn.</Text>
       <div style={{ display: 'grid', gridTemplateColumns: '20px repeat(4, 1fr)', gap: 5, maxWidth: 240, margin: '0 auto' }}>
         <div />
         {[1, 2, 3, 4].map(c => <Text key={c} size="xs" c="#555" ta="center" fw={600}>{c}</Text>)}
@@ -121,7 +128,7 @@ export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
               aspectRatio: '1', borderRadius: 8, cursor: solved ? 'default' : 'pointer',
               background: isActive ? (isMyTarget ? 'rgba(212,168,83,0.5)' : 'rgba(212,168,83,0.3)') : (isMyTarget ? 'rgba(212,168,83,0.12)' : 'rgba(255,255,255,0.03)'),
               border: `2px solid ${isMyTarget ? 'rgba(212,168,83,0.5)' : isActive ? 'rgba(212,168,83,0.3)' : 'rgba(255,255,255,0.08)'}`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'manipulation',
             }}>
               {isActive && <div style={{ width: 10, height: 10, borderRadius: 5, background: '#d4a853' }} />}
             </motion.div>,
@@ -157,7 +164,7 @@ export function BooksPanel({ role, params, state, onUpdate, onBack }: {
     <Panel title="📚 Kệ Sách" onBack={onBack} solved={solved}>
       {role === 'A' ? (
         <>
-          <Text c="#8b8778" size="xs" mb="md">Mỗi sách ẩn chứa một con số (1-5). Đọc tên sách và tìm số, nói cho đồng đội!</Text>
+          <Text c="#8b8778" size="xs" mb="md">Tiêu đề mỗi sách ẩn chứa con số. Suy luận và đọc cho đồng đội!</Text>
           {colors.map((c, i) => (
             <div key={i} style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 6, background: 'rgba(212,168,83,0.04)', border: '1px solid rgba(212,168,83,0.08)' }}>
               <Group gap={6}>
@@ -198,13 +205,13 @@ export function GlobePanel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room2']['globe']; state: { solved: boolean; lat: number; lng: number }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { targetLat, targetLng } = params
+  const { targetLat, targetLng, hintA, hintB } = params
   const { solved, lat = 0, lng = 0 } = state || { solved: false, lat: 0, lng: 0 }
   const check = (la: number, ln: number) => Math.abs(la - targetLat) <= 2 && Math.abs(ln - targetLng) <= 2
 
   return (
     <Panel title="🌍 Quả Cầu Cổ" onBack={onBack} solved={solved}>
-      <Text c="#8b8778" size="xs" mb="md">Mỗi người xoay một vòng và thấy mục tiêu của đồng đội.</Text>
+      <Text c="#8b8778" size="xs" mb="md">Xoay quả cầu đến tọa độ đúng. Manh mối ở nhật ký!</Text>
       {[
         { label: 'Kinh độ (Người A)', val: lng, mine: role === 'A', max: 180, onChange: (v: number) => !solved && onUpdate({ lng: v, solved: check(lat, v) }) },
         { label: 'Vĩ độ (Người B)', val: lat, mine: role === 'B', max: 90, onChange: (v: number) => !solved && onUpdate({ lat: v, solved: check(v, lng) }) },
@@ -219,8 +226,9 @@ export function GlobePanel({ role, params, state, onUpdate, onBack }: {
         </div>
       ))}
       <div style={{ padding: 10, borderRadius: 10, background: 'rgba(212,168,83,0.04)', border: '1px dashed rgba(212,168,83,0.15)' }}>
-        <Text size="xs" c="#d4a853" fw={600}>📜 Manh mối (nói cho đồng đội!):</Text>
-        <Text size="xs" c="#8b8778" mt={2}>{role === 'A' ? `Vĩ độ mục tiêu: ${targetLat}°` : `Kinh độ mục tiêu: ${targetLng}°`}</Text>
+        <Text size="xs" c="#d4a853" fw={600}>📜 Gợi ý:</Text>
+        <Text size="xs" c="#8b8778" mt={2}>{role === 'A' ? (hintA || `Vĩ độ mục tiêu: ${targetLat}°`) : (hintB || `Kinh độ mục tiêu: ${targetLng}°`)}</Text>
+        <Text size="xs" c="#555" mt={2}>💡 Cần "chìa khóa" từ phòng 1 để tính tọa độ!</Text>
       </div>
       {solved && <Text c="#4ade80" ta="center" mt="md" fw={700} size="sm">🗺️ Quả cầu mở ra!</Text>}
     </Panel>
@@ -294,7 +302,7 @@ export function PotionPanel({ role, params, state, onUpdate, onBack }: {
             <motion.div key={ei} whileTap={{ scale: 0.88 }} onClick={() => add(ei)} style={{
               width: 56, height: 68, borderRadius: 12, cursor: 'pointer',
               background: 'rgba(212,168,83,0.05)', border: '1px solid rgba(212,168,83,0.12)',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2,
+              display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, touchAction: 'manipulation',
             }}>
               <Text size="lg">{CC[colors[ei]]}</Text>
               <Text size="xs" c="#8b8778">{colors[ei]}</Text>
@@ -349,7 +357,7 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
                   background: on ? 'rgba(212,168,83,0.2)' : 'rgba(255,255,255,0.02)',
                   border: `2px solid ${on ? '#d4a853' : taken ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.08)'}`,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  cursor: solved || taken ? 'default' : 'pointer', opacity: taken ? 0.3 : 1,
+                  cursor: solved || taken ? 'default' : 'pointer', opacity: taken ? 0.3 : 1, touchAction: 'manipulation',
                 }}>
                   <Text size="xs" fw={700} c={on ? '#d4a853' : '#555'}>{port}</Text>
                 </motion.div>
@@ -438,7 +446,7 @@ export function Lock2Panel({ role, params, state, onUpdate, onBack }: {
                 width: 32, height: 32, borderRadius: 7,
                 background: sequence[slot] === sym ? 'rgba(212,168,83,0.2)' : 'rgba(255,255,255,0.02)',
                 border: `1.5px solid ${sequence[slot] === sym ? '#d4a853' : 'rgba(255,255,255,0.06)'}`,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', touchAction: 'manipulation',
               }}><Text size="xs" c="#555">{slot + 1}</Text></motion.div>
             ))}
           </div>
@@ -487,7 +495,7 @@ export function ClockPanel({ role, params, state, onUpdate, onBack }: {
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               cursor: solved ? 'default' : 'pointer',
               background: active ? 'rgba(212,168,83,0.25)' : 'transparent',
-              border: `1px solid rgba(212,168,83,0.15)`,
+              border: `1px solid rgba(212,168,83,0.15)`, touchAction: 'manipulation',
             }}><Text size="xs" fw={600} c="#d4a853">{n}</Text></motion.div>
           )
         })}
