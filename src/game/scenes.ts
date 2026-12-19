@@ -1,5 +1,4 @@
 import Phaser from 'phaser'
-import { eventBus } from './eventBus'
 
 // ═══════════════════════════════════════════════
 //  Rusty Lake–style procedural art helpers
@@ -207,7 +206,7 @@ interface ObjDef {
 }
 
 function addObject(scene: Phaser.Scene, def: ObjDef, solved: boolean) {
-  const { id, x, y, label, draw, glow: glowColor = 0xd4a853 } = def
+  const { x, y, label, draw, glow: glowColor = 0xd4a853 } = def
 
   const glowBg = scene.add.circle(0, 0, 50, solved ? 0x4ade80 : glowColor, solved ? 0.1 : 0.03)
 
@@ -227,26 +226,7 @@ function addObject(scene: Phaser.Scene, def: ObjDef, solved: boolean) {
   const children: Phaser.GameObjects.GameObject[] = [glowBg, objGfx, labelText]
   if (checkMark) children.push(checkMark)
   const container = scene.add.container(x, y, children)
-  container.setSize(100, 90)
-  container.setInteractive({ useHandCursor: true })
   container.setDepth(10)
-
-  if (!solved) {
-    container.on('pointerover', () => {
-      scene.tweens.add({ targets: glowBg, alpha: 0.15, duration: 200 })
-      scene.tweens.add({ targets: container, scaleX: 1.06, scaleY: 1.06, duration: 200 })
-    })
-    container.on('pointerout', () => {
-      scene.tweens.add({ targets: glowBg, alpha: 0.03, duration: 200 })
-      scene.tweens.add({ targets: container, scaleX: 1, scaleY: 1, duration: 200 })
-    })
-    container.on('pointerdown', () => {
-      scene.tweens.add({
-        targets: container, scaleX: 0.93, scaleY: 0.93, duration: 80, yoyo: true,
-        onComplete: () => eventBus.emit('objectClicked', id),
-      })
-    })
-  }
 
   scene.tweens.add({
     targets: container, y: y - 3, duration: 2500 + Math.random() * 1000,
@@ -823,4 +803,24 @@ export class Room4Scene extends Phaser.Scene {
       fontSize: '11px', color: '#2a2028', fontFamily: 'serif',
     }).setOrigin(0.5).setDepth(101)
   }
+}
+
+export const ROOM_OBJECTS: Record<number, { id: string; xPct: number; yPct: number; label: string }[]> = {
+  1: [
+    { id: 'r1_mirror', xPct: 0.3, yPct: 0.4, label: '🪞 Gương' },
+    { id: 'r1_painting', xPct: 0.7, yPct: 0.38, label: '🖼️ Tranh' },
+  ],
+  2: [
+    { id: 'r2_books', xPct: 0.3, yPct: 0.4, label: '📚 Sách' },
+    { id: 'r2_globe', xPct: 0.7, yPct: 0.4, label: '🌍 Cầu' },
+  ],
+  3: [
+    { id: 'r3_potion', xPct: 0.3, yPct: 0.4, label: '🧪 Thuốc' },
+    { id: 'r3_wires', xPct: 0.7, yPct: 0.4, label: '🔌 Dây' },
+  ],
+  4: [
+    { id: 'r4_lock1', xPct: 0.2, yPct: 0.38, label: '🔢' },
+    { id: 'r4_lock2', xPct: 0.5, yPct: 0.38, label: '🔮' },
+    { id: 'r4_lock3', xPct: 0.8, yPct: 0.38, label: '🕐' },
+  ],
 }
