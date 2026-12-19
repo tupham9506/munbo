@@ -21,19 +21,13 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick, 
     if (!containerRef.current) return
 
     const game = new Phaser.Game({
-      type: Phaser.CANVAS,
+      type: Phaser.AUTO,
       parent: containerRef.current,
       backgroundColor: '#0a0a14',
-      scale: {
-        mode: Phaser.Scale.RESIZE,
-        width: containerRef.current.clientWidth,
-        height: Math.min(containerRef.current.clientHeight, 400),
-        autoCenter: Phaser.Scale.CENTER_HORIZONTALLY,
-      },
+      scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_HORIZONTALLY },
       scene: [Room1Scene, Room2Scene, Room3Scene, Room4Scene],
       autoFocus: false,
-      input: { activePointers: 2, touch: { capture: false } },
-      render: { antialias: true },
+      input: { activePointers: 2 },
     })
 
     gameRef.current = game

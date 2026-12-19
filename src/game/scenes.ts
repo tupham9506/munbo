@@ -136,21 +136,23 @@ function addCandle(scene: Phaser.Scene, x: number, y: number, tall = false) {
   g.fillCircle(x - 3, y + 2, 2)
   g.fillCircle(x + 2, y + 5, 1.5)
 
-  // Flame (outer)
+  // Flame — draw at (0,0) and position with setPosition so scale works from center
+  const flameX = x
+  const flameY = y - ch / 2 - 6
   const flame = scene.add.graphics()
+  flame.setPosition(flameX, flameY)
   flame.fillStyle(0xffcc44, 0.8)
-  flame.fillEllipse(x, y - ch / 2 - 6, 6, 10)
-  // Flame (inner white core)
+  flame.fillEllipse(0, 0, 6, 10)
   flame.fillStyle(0xffeedd, 0.5)
-  flame.fillEllipse(x, y - ch / 2 - 5, 3, 6)
+  flame.fillEllipse(0, 1, 3, 6)
 
   // Glow
-  const glow = scene.add.circle(x, y - ch / 2 - 4, tall ? 45 : 30, 0xd4a853, 0.04)
+  const glow = scene.add.circle(x, flameY, tall ? 45 : 30, 0xd4a853, 0.04)
 
+  // Gentle flicker — only alpha, no scale movement
   scene.tweens.add({
-    targets: flame, scaleX: { from: 0.9, to: 1.1 }, scaleY: { from: 0.95, to: 1.1 },
-    alpha: { from: 0.75, to: 1 },
-    duration: 800 + Math.random() * 200, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
+    targets: flame, alpha: { from: 0.75, to: 1 },
+    duration: 600 + Math.random() * 400, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
   })
   scene.tweens.add({
     targets: glow, alpha: { from: 0.03, to: 0.06 },
@@ -170,11 +172,10 @@ function addDust(scene: Phaser.Scene, w: number, h: number, count = 30) {
     dot.setDepth(50)
     scene.tweens.add({
       targets: dot,
-      y: dot.y - 50 - Math.random() * 80,
-      x: dot.x + (Math.random() - 0.5) * 30,
+      y: dot.y - 50 - Math.random() * 60,
       alpha: 0,
-      duration: 5000 + Math.random() * 5000, repeat: -1,
-      delay: Math.random() * 5000,
+      duration: 6000 + Math.random() * 4000, repeat: -1,
+      delay: Math.random() * 4000,
       onRepeat: () => { dot.x = Math.random() * w; dot.y = h + 10; dot.alpha = Math.random() * 0.08 + 0.02 },
     })
   }
@@ -183,16 +184,16 @@ function addDust(scene: Phaser.Scene, w: number, h: number, count = 30) {
 // ── Fog patches ──
 
 function addFog(scene: Phaser.Scene, w: number, h: number) {
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     const fogPatch = scene.add.ellipse(
-      Math.random() * w, h * 0.55 + Math.random() * h * 0.35,
-      150 + Math.random() * 250, 30 + Math.random() * 40, 0x0a0a14, 0.25,
+      Math.random() * w, h * 0.6 + Math.random() * h * 0.3,
+      150 + Math.random() * 200, 25 + Math.random() * 30, 0x0a0a14, 0.15,
     )
     fogPatch.setDepth(40)
     scene.tweens.add({
-      targets: fogPatch, x: fogPatch.x + (Math.random() - 0.5) * 80,
-      alpha: { from: 0.1, to: 0.3 },
-      duration: 6000 + Math.random() * 4000, yoyo: true, repeat: -1,
+      targets: fogPatch,
+      alpha: { from: 0.08, to: 0.2 },
+      duration: 5000 + Math.random() * 3000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
     })
   }
 }
@@ -223,23 +224,23 @@ function addObject(scene: Phaser.Scene, def: ObjDef, solved: boolean) {
     checkMark = scene.add.text(28, -28, '✓', { fontSize: '16px', color: '#4ade80', fontStyle: 'bold' }).setOrigin(0.5)
   }
 
-  const hitArea = scene.add.rectangle(0, 0, 100, 90, 0x000000, 0.001).setInteractive({ useHandCursor: true })
-
-  const children: Phaser.GameObjects.GameObject[] = [glowBg, objGfx, labelText, hitArea]
+  const children: Phaser.GameObjects.GameObject[] = [glowBg, objGfx, labelText]
   if (checkMark) children.push(checkMark)
   const container = scene.add.container(x, y, children)
+  container.setSize(100, 90)
+  container.setInteractive({ useHandCursor: true })
   container.setDepth(10)
 
   if (!solved) {
-    hitArea.on('pointerover', () => {
+    container.on('pointerover', () => {
       scene.tweens.add({ targets: glowBg, alpha: 0.15, duration: 200 })
       scene.tweens.add({ targets: container, scaleX: 1.06, scaleY: 1.06, duration: 200 })
     })
-    hitArea.on('pointerout', () => {
+    container.on('pointerout', () => {
       scene.tweens.add({ targets: glowBg, alpha: 0.03, duration: 200 })
       scene.tweens.add({ targets: container, scaleX: 1, scaleY: 1, duration: 200 })
     })
-    hitArea.on('pointerdown', () => {
+    container.on('pointerdown', () => {
       scene.tweens.add({
         targets: container, scaleX: 0.93, scaleY: 0.93, duration: 80, yoyo: true,
         onComplete: () => eventBus.emit('objectClicked', id),
