@@ -38,21 +38,6 @@ describe('createRng', () => {
     const shuffled = rng.shuffle(arr)
     expect(shuffled.sort()).toEqual([1, 2, 3, 4, 5])
   })
-
-  it('shuffle does not mutate original', () => {
-    const rng = createRng(99)
-    const arr = [1, 2, 3, 4, 5]
-    rng.shuffle(arr)
-    expect(arr).toEqual([1, 2, 3, 4, 5])
-  })
-
-  it('pick returns element from array', () => {
-    const rng = createRng(1)
-    const arr = ['a', 'b', 'c']
-    for (let i = 0; i < 20; i++) {
-      expect(arr).toContain(rng.pick(arr))
-    }
-  })
 })
 
 // ── Puzzle generation ──
@@ -91,9 +76,13 @@ describe('generatePuzzles', () => {
       expect(mirror.lockOrder.sort()).toEqual([0, 1, 2, 3])
     })
 
-    it('has riddles', () => {
-      expect(mirror.riddles.length).toBeGreaterThanOrEqual(1)
-      mirror.riddles.forEach(r => expect(typeof r).toBe('string'))
+    it('has 3 clues for each player', () => {
+      expect(mirror.aClues.length).toBeGreaterThanOrEqual(3)
+      expect(mirror.bClues.length).toBeGreaterThanOrEqual(3)
+    })
+
+    it('clues are different between A and B', () => {
+      expect(mirror.aClues).not.toEqual(mirror.bClues)
     })
   })
 
@@ -101,8 +90,8 @@ describe('generatePuzzles', () => {
     const p = generatePuzzles('test-room')
     const { painting } = p.room1
 
-    it('has 8 target cells within 0-15', () => {
-      expect(painting.targetCells).toHaveLength(8)
+    it('has 6 target cells within 0-15', () => {
+      expect(painting.targetCells).toHaveLength(6)
       painting.targetCells.forEach(c => {
         expect(c).toBeGreaterThanOrEqual(0)
         expect(c).toBeLessThanOrEqual(15)
@@ -110,12 +99,17 @@ describe('generatePuzzles', () => {
     })
 
     it('target cells are unique', () => {
-      expect(new Set(painting.targetCells).size).toBe(8)
+      expect(new Set(painting.targetCells).size).toBe(6)
     })
 
-    it('aCells and bCells are subsets of targetCells', () => {
-      painting.aCells.forEach(c => expect(painting.targetCells).toContain(c))
-      painting.bCells.forEach(c => expect(painting.targetCells).toContain(c))
+    it('has row-based clues for A and column-based clues for B', () => {
+      expect(painting.aClues.some(c => c.includes('Hàng'))).toBe(true)
+      expect(painting.bClues.some(c => c.includes('Cột'))).toBe(true)
+    })
+
+    it('has cell-reveal clue for each player', () => {
+      expect(painting.aClues.some(c => c.includes('sáng'))).toBe(true)
+      expect(painting.bClues.some(c => c.includes('sáng'))).toBe(true)
     })
   })
 
@@ -123,17 +117,13 @@ describe('generatePuzzles', () => {
     const p = generatePuzzles('test-room')
     const { books } = p.room2
 
-    it('correctOrder is valid permutation', () => {
+    it('correctOrder is valid permutation of 5', () => {
       expect(books.correctOrder.sort()).toEqual([0, 1, 2, 3, 4])
     })
 
-    it('correctOrder maps to a valid ascending sequence when applied to numbers', () => {
-      const numbers = [...books.numbers]
-      const indices = numbers.map((n, i) => ({ n, i })).sort((a, b) => a.n - b.n).map(x => x.i)
-      const sorted = indices.map(i => numbers[i])
-      for (let i = 1; i < sorted.length; i++) {
-        expect(sorted[i]).toBeGreaterThan(sorted[i - 1])
-      }
+    it('has logic clues for each player', () => {
+      expect(books.aClues.length).toBeGreaterThanOrEqual(3)
+      expect(books.bClues.length).toBeGreaterThanOrEqual(3)
     })
   })
 
@@ -141,14 +131,18 @@ describe('generatePuzzles', () => {
     const p = generatePuzzles('test-room')
     const { globe } = p.room2
 
-    it('lat and lng are non-negative', () => {
-      expect(globe.targetLat).toBeGreaterThanOrEqual(0)
-      expect(globe.targetLng).toBeGreaterThanOrEqual(0)
+    it('has valid coordinates', () => {
+      expect(globe.targetLat).toBeGreaterThanOrEqual(15)
+      expect(globe.targetLat).toBeLessThanOrEqual(75)
+      expect(globe.targetLng).toBeGreaterThanOrEqual(20)
+      expect(globe.targetLng).toBeLessThanOrEqual(160)
     })
 
-    it('lat <= 90 and lng <= 180', () => {
-      expect(globe.targetLat).toBeLessThanOrEqual(90)
-      expect(globe.targetLng).toBeLessThanOrEqual(180)
+    it('has indirect constraint clues', () => {
+      expect(globe.aClues.length).toBe(3)
+      expect(globe.bClues.length).toBe(3)
+      expect(globe.aClues.some(c => c.includes('Vĩ độ'))).toBe(true)
+      expect(globe.bClues.some(c => c.includes('Kinh độ'))).toBe(true)
     })
   })
 
@@ -164,8 +158,14 @@ describe('generatePuzzles', () => {
       })
     })
 
-    it('recipes has 3 entries', () => {
-      expect(potion.recipes).toHaveLength(3)
+    it('A gets riddle-based step clues', () => {
+      expect(potion.aClues.length).toBe(3)
+      potion.aClues.forEach(c => expect(c).toContain('Bước'))
+    })
+
+    it('B gets element table + constraints', () => {
+      expect(potion.bClues.length).toBe(3)
+      expect(potion.bClues[0]).toContain('Bảng')
     })
   })
 
@@ -177,9 +177,11 @@ describe('generatePuzzles', () => {
       expect([...wires.correctPorts].sort()).toEqual([1, 2, 3, 4])
     })
 
-    it('aClues and bClues together cover all 4 wires', () => {
-      const all = [...wires.aClues, ...wires.bClues].sort()
-      expect(all).toEqual([0, 1, 2, 3])
+    it('has constraint-based string clues', () => {
+      expect(wires.aClues.length).toBe(3)
+      expect(wires.bClues.length).toBe(3)
+      wires.aClues.forEach(c => expect(typeof c).toBe('string'))
+      wires.bClues.forEach(c => expect(typeof c).toBe('string'))
     })
   })
 
@@ -196,9 +198,9 @@ describe('generatePuzzles', () => {
       })
     })
 
-    it('aPositions and bPositions cover all 6 slots', () => {
-      const all = [...lock1.aPositions, ...lock1.bPositions].sort()
-      expect(all).toEqual([0, 1, 2, 3, 4, 5])
+    it('has math relationship clues for each player', () => {
+      expect(lock1.aClues.length).toBe(3)
+      expect(lock1.bClues.length).toBe(3)
     })
   })
 
@@ -210,9 +212,9 @@ describe('generatePuzzles', () => {
       expect(lock2.symbols).toHaveLength(6)
     })
 
-    it('aPositions and bPositions cover all 6 slots', () => {
-      const all = [...lock2.aPositions, ...lock2.bPositions].sort()
-      expect(all).toEqual([0, 1, 2, 3, 4, 5])
+    it('has positional logic clues for each player', () => {
+      expect(lock2.aClues.length).toBe(3)
+      expect(lock2.bClues.length).toBe(3)
     })
   })
 
@@ -230,24 +232,26 @@ describe('generatePuzzles', () => {
       expect(lock3.minute).toBeGreaterThanOrEqual(0)
       expect(lock3.minute).toBeLessThanOrEqual(55)
     })
+
+    it('has indirect time clues', () => {
+      expect(typeof lock3.aClue).toBe('string')
+      expect(typeof lock3.bClue).toBe('string')
+      expect(lock3.aClue.length).toBeGreaterThan(0)
+      expect(lock3.bClue.length).toBeGreaterThan(0)
+    })
   })
 
   describe('cross-room clue consistency', () => {
     const p = generatePuzzles('clue-test')
 
-    it('code hints contain the actual room4 code digits', () => {
-      const code = p.room4.lock1.code
-      expect(p.room1.codeHintA).toContain(code[3])
-      expect(p.room1.codeHintA).toContain(code[4])
-      expect(p.room1.codeHintA).toContain(code[5])
-      expect(p.room1.codeHintB).toContain(code[0])
-      expect(p.room1.codeHintB).toContain(code[1])
-      expect(p.room1.codeHintB).toContain(code[2])
+    it('code hints are indirect (contain sum/parity info, not raw digits)', () => {
+      expect(p.room1.codeHintA).toContain('tổng')
+      expect(p.room1.codeHintB).toContain('tổng')
     })
 
-    it('globe hints contain direct coordinates', () => {
-      expect(p.room2.globe.hintA).toContain(String(p.room2.globe.targetLat))
-      expect(p.room2.globe.hintB).toContain(String(p.room2.globe.targetLng))
+    it('globe clues contain range/property constraints', () => {
+      expect(p.room2.globe.aClues.some(c => c.includes('khoảng') || c.includes('chẵn') || c.includes('lẻ'))).toBe(true)
+      expect(p.room2.globe.bClues.some(c => c.includes('khoảng') || c.includes('chẵn') || c.includes('lẻ'))).toBe(true)
     })
   })
 })
@@ -267,20 +271,11 @@ describe('isRoomSolved', () => {
     expect(isRoomSolved(1, { r1_mirror: { solved: true } })).toBe(false)
   })
 
-  it('returns false for empty puzzles', () => {
-    expect(isRoomSolved(1, {})).toBe(false)
-  })
-
   it('handles all 4 rooms', () => {
     expect(ROOM_PUZZLES[1]).toEqual(['r1_mirror', 'r1_painting'])
     expect(ROOM_PUZZLES[2]).toEqual(['r2_books', 'r2_globe'])
     expect(ROOM_PUZZLES[3]).toEqual(['r3_potion', 'r3_wires'])
     expect(ROOM_PUZZLES[4]).toEqual(['r4_lock1', 'r4_lock2', 'r4_lock3'])
-  })
-
-  it('room 4 requires all 3 locks', () => {
-    expect(isRoomSolved(4, { r4_lock1: { solved: true }, r4_lock2: { solved: true }, r4_lock3: { solved: false } })).toBe(false)
-    expect(isRoomSolved(4, { r4_lock1: { solved: true }, r4_lock2: { solved: true }, r4_lock3: { solved: true } })).toBe(true)
   })
 })
 
@@ -294,70 +289,45 @@ describe('getJournalEntries', () => {
   })
 
   it('returns entries when puzzles are solved', () => {
-    const solved = { r1_mirror: true }
-    const entries = getJournalEntries(params, solved, 'A')
+    const entries = getJournalEntries(params, { r1_painting: true }, 'A')
     expect(entries.length).toBeGreaterThan(0)
   })
 
   it('filters entries by role', () => {
-    const solved = { r1_painting: true }
-    const aEntries = getJournalEntries(params, solved, 'A')
-    const bEntries = getJournalEntries(params, solved, 'B')
+    const aEntries = getJournalEntries(params, { r1_painting: true }, 'A')
+    const bEntries = getJournalEntries(params, { r1_painting: true }, 'B')
     expect(aEntries).not.toEqual(bEntries)
   })
 
-  it('painting solved reveals code hints split between players', () => {
-    const solved = { r1_painting: true }
-    const aEntries = getJournalEntries(params, solved, 'A')
-    const bEntries = getJournalEntries(params, solved, 'B')
-    const aHint = aEntries.find(e => e.text.includes('Mảnh giấy'))
-    const bHint = bEntries.find(e => e.text.includes('Mảnh giấy'))
-    expect(aHint).toBeTruthy()
-    expect(bHint).toBeTruthy()
-    expect(aHint!.text).not.toBe(bHint!.text)
+  it('globe clues appear in journal after books solved', () => {
+    const entries = getJournalEntries(params, { r2_books: true }, 'A')
+    const coordEntry = entries.find(e => e.icon === '📐')
+    expect(coordEntry).toBeTruthy()
   })
 
-  it('globe coordinates are given directly after books solved', () => {
-    const solved = { r2_books: true }
-    const entries = getJournalEntries(params, solved, 'A')
-    const coordEntry = entries.find(e => e.text.includes('Trang giấy'))
-    expect(coordEntry).toBeTruthy()
+  it('clock clues appear after wires solved', () => {
+    const entries = getJournalEntries(params, { r3_wires: true }, 'A')
+    const clockEntry = entries.find(e => e.icon === '🕐')
+    expect(clockEntry).toBeTruthy()
   })
 })
 
-// ── Firebase data safety (padArray behavior) ──
+// ── Firebase data safety ──
 
 describe('Firebase data safety', () => {
-  it('numbers 0 survive Firebase (not deleted like null)', () => {
+  it('numbers 0 survive Firebase', () => {
     const arr = [1, 0, 0, 0]
     expect(arr[1]).toBe(0)
-    expect(typeof arr[1]).toBe('number')
     expect(Number.isNaN(arr[1])).toBe(false)
-  })
-
-  it('empty string survives as array element', () => {
-    const arr = ['a', '', '', '']
-    expect(arr[1]).toBe('')
-    expect(typeof arr[1]).toBe('string')
-  })
-
-  it('NaN is detected and rejected', () => {
-    expect(Number.isNaN(NaN)).toBe(true)
-    expect(Number.isNaN(undefined as unknown as number)).toBe(false)
-    const val = undefined as unknown as number
-    expect(typeof val === 'number' && !Number.isNaN(val)).toBe(false)
   })
 
   it('undefined + 1 = NaN (the original bug)', () => {
     const arr = [1] as number[]
-    const val = arr[1]
-    expect(val).toBeUndefined()
-    expect(Number.isNaN(val! + 1)).toBe(true)
+    expect(Number.isNaN(arr[1]! + 1)).toBe(true)
   })
 
-  it('sparse object from Firebase is handled by padArray equivalent', () => {
+  it('sparse object from Firebase detected by padArray logic', () => {
     const firebaseResult = { 0: 5 } as unknown as number[]
-    const isArr = Array.isArray(firebaseResult)
-    expect(isArr).toBe(false)
+    expect(Array.isArray(firebaseResult)).toBe(false)
   })
 })

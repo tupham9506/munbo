@@ -31,7 +31,7 @@ function padArray<T>(arr: T[] | undefined, len: number, fill: T): T[] {
   return Array.from({ length: len }, (_, i) => arr[i] ?? fill)
 }
 
-// ── Shared wrapper ──
+// ── Shared ──
 
 function Panel({ title, onBack, solved, accent, children }: { title: string; onBack: () => void; solved?: boolean; accent?: string; children: React.ReactNode }) {
   const c = accent || '#d4a853'
@@ -52,6 +52,18 @@ function Panel({ title, onBack, solved, accent, children }: { title: string; onB
 }
 
 const BTN: React.CSSProperties = { touchAction: 'manipulation', WebkitTapHighlightColor: 'transparent', padding: 0, outline: 'none', cursor: 'pointer' }
+
+function ClueList({ clues, accent }: { clues: string[]; accent: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
+      {clues.map((c, i) => (
+        <div key={i} style={{ padding: '6px 10px', borderRadius: 8, background: `${accent}0a`, border: `1px solid ${accent}1a` }}>
+          <Text size="xs" c={accent} fw={600}>{c}</Text>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 // ══════════════════════════════════════
 //  Room 1 — Mirror: Rotary Number Dials
@@ -85,10 +97,11 @@ export function MirrorPanel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room1']['mirror']; state: { solved: boolean; inputs: (number | null)[] }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { symbols, digits, lockOrder, riddles } = params
+  const { symbols, digits, lockOrder, aClues, bClues } = params
   const [local, sync] = useLocalState(state || { solved: false, inputs: [0, 0, 0, 0] }, onUpdate)
   const solved = !!local.solved
   const inputs = padArray(local.inputs as number[], 4, 0)
+  const myClues = role === 'A' ? aClues : bClues
 
   function set(slot: number, v: number) {
     if (solved) return
@@ -98,49 +111,30 @@ export function MirrorPanel({ role, params, state, onUpdate, onBack }: {
 
   return (
     <Panel title="🪞 Gương Soi" onBack={onBack} solved={solved} accent="#64a0ff">
-      {role === 'A' ? (
-        <>
-          <Text c="#8b8778" size="xs" mb="md">Gương hiện câu đố về biểu tượng. Suy luận và đọc cho đồng đội!</Text>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {riddles.map((r, i) => (
-              <div key={i} style={{ padding: '10px 12px', borderRadius: 10, background: 'rgba(100,160,255,0.06)', border: '1px solid rgba(100,160,255,0.1)' }}>
-                <Text size="xs" c="#555" mb={2}>Câu đố {i + 1}:</Text>
-                <Text size="sm" c="#64a0ff" fw={600}>"{r}"</Text>
-              </div>
-            ))}
-          </div>
-          <div style={{ padding: 10, borderRadius: 10, marginTop: 12, background: 'rgba(100,160,255,0.04)', border: '1px dashed rgba(100,160,255,0.15)' }}>
-            <Text size="xs" c="#8b8778">Biểu tượng: {symbols.join('  ')}</Text>
-            <Text size="xs" c="#555" mt={2}>Mỗi biểu tượng = 1 số (1-9). Suy luận từ các mối quan hệ trên!</Text>
-          </div>
-        </>
-      ) : (
-        <>
-          <Text c="#8b8778" size="xs" mb="md">Xoay mỗi vòng số cho đúng biểu tượng. Đồng đội có câu đố!</Text>
-          <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-            {lockOrder.map((si, i) => <DialSlot key={i} symbol={symbols[si]} value={inputs[i]} onChange={v => set(i, v)} disabled={solved} />)}
-          </div>
-          {solved && <Text c="#4ade80" ta="center" mt="md" fw={700} size="sm">🔓 Mở khóa thành công!</Text>}
-        </>
-      )}
+      <Text c="#555" size="xs" mb="sm">Manh mối của bạn ({role}):</Text>
+      <ClueList clues={myClues} accent="#64a0ff" />
+      <Text c="#555" size="xs" mb="xs">Biểu tượng: {symbols.join('  ')} — mỗi cái = 1 số (1-9)</Text>
+      <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap', marginTop: 8 }}>
+        {lockOrder.map((si, i) => <DialSlot key={i} symbol={symbols[si]} value={inputs[i]} onChange={v => set(i, v)} disabled={solved} />)}
+      </div>
+      {solved && <Text c="#4ade80" ta="center" mt="md" fw={700} size="sm">🔓 Mở khóa!</Text>}
     </Panel>
   )
 }
 
 // ══════════════════════════════════════
-//  Room 1 — Painting: Light Grid
+//  Room 1 — Painting: Nonogram Light Grid
 // ══════════════════════════════════════
 
 export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room1']['painting']; state: { solved: boolean; cells: boolean[] }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { targetCells, aCells, bCells, hintA, hintB } = params
+  const { targetCells, aClues, bClues } = params
   const [local, sync] = useLocalState(state || { solved: false, cells: new Array(16).fill(false) }, onUpdate)
   const solved = !!local.solved
   const cells = padArray(local.cells as boolean[], 16, false)
-  const myCells = role === 'A' ? aCells : bCells
-  const myHint = role === 'A' ? hintA : hintB
+  const myClues = role === 'A' ? aClues : bClues
   const rows = ['A', 'B', 'C', 'D']
 
   function toggle(idx: number) {
@@ -150,24 +144,20 @@ export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
   }
 
   return (
-    <Panel title="🖼️ Bức Tranh Bí Ẩn" onBack={onBack} solved={solved} accent="#e8a948">
-      <Text c="#8b8778" size="xs" mb="xs">8 điểm sáng: bạn thấy 3 (viền vàng) + 1 ô ẩn phải suy luận.</Text>
-      <div style={{ padding: 8, borderRadius: 8, marginBottom: 10, background: 'rgba(232,169,72,0.06)', border: '1px dashed rgba(232,169,72,0.15)' }}>
-        <Text size="xs" c="#e8a948" fw={600}>📜 Gợi ý ô ẩn của bạn: {myHint}</Text>
-      </div>
-      <Text c="#e8a948" size="xs" mb="md" ta="center">Mô tả vị trí cho nhau! Đồng đội cũng có 1 ô ẩn.</Text>
+    <Panel title="🖼️ Bức Tranh" onBack={onBack} solved={solved} accent="#e8a948">
+      <Text c="#555" size="xs" mb="sm">Manh mối ({role}):</Text>
+      <ClueList clues={myClues} accent="#e8a948" />
       <div style={{ display: 'grid', gridTemplateColumns: '20px repeat(4, 1fr)', gap: 5, maxWidth: 240, margin: '0 auto' }}>
         <div />
         {[1, 2, 3, 4].map(c => <Text key={c} size="xs" c="#555" ta="center" fw={600}>{c}</Text>)}
         {Array.from({ length: 16 }, (_, i) => {
-          const isMyTarget = myCells.includes(i)
           const isActive = cells[i]
           return [
             i % 4 === 0 && <Text key={`r${i / 4}`} size="xs" c="#555" fw={600} style={{ display: 'flex', alignItems: 'center' }}>{rows[i / 4]}</Text>,
             <button key={i} type="button" onClick={() => toggle(i)} style={{
               ...BTN, aspectRatio: '1', borderRadius: 8,
-              background: isActive ? 'rgba(232,169,72,0.5)' : (isMyTarget ? 'rgba(232,169,72,0.12)' : 'rgba(255,255,255,0.03)'),
-              border: `2px solid ${isMyTarget ? 'rgba(232,169,72,0.5)' : isActive ? 'rgba(232,169,72,0.3)' : 'rgba(255,255,255,0.08)'}`,
+              background: isActive ? 'rgba(232,169,72,0.5)' : 'rgba(255,255,255,0.03)',
+              border: `2px solid ${isActive ? 'rgba(232,169,72,0.3)' : 'rgba(255,255,255,0.08)'}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               boxShadow: isActive ? '0 0 8px rgba(232,169,72,0.3)' : 'none',
             }}>
@@ -182,7 +172,7 @@ export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
 }
 
 // ══════════════════════════════════════
-//  Room 2 — Books: Card Sorting
+//  Room 2 — Books: Logic Ordering
 // ══════════════════════════════════════
 
 const COLOR_DOT: Record<string, string> = { 'Đỏ': '🔴', 'Xanh': '🔵', 'Tím': '🟣', 'Vàng': '🟡', 'Trắng': '⚪' }
@@ -191,10 +181,11 @@ export function BooksPanel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room2']['books']; state: { solved: boolean; order: number[] }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { colors, titles, correctOrder } = params
+  const { colors, correctOrder, aClues, bClues } = params
   const [local, sync] = useLocalState(state || { solved: false, order: [0, 1, 2, 3, 4] }, onUpdate)
   const solved = !!local.solved
   const order = padArray(local.order as number[], 5, 0)
+  const myClues = role === 'A' ? aClues : bClues
 
   function move(from: number, dir: -1 | 1) {
     if (solved) return
@@ -205,66 +196,49 @@ export function BooksPanel({ role, params, state, onUpdate, onBack }: {
 
   return (
     <Panel title="📚 Kệ Sách" onBack={onBack} solved={solved} accent="#c97a4a">
-      {role === 'A' ? (
-        <>
-          <Text c="#8b8778" size="xs" mb="md">Tiêu đề mỗi sách ẩn chứa con số. Suy luận và đọc cho đồng đội!</Text>
-          {colors.map((c, i) => (
-            <div key={i} style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 6, background: 'rgba(201,122,74,0.06)', border: '1px solid rgba(201,122,74,0.12)' }}>
-              <Group gap={6}>
-                <Text size="md">{COLOR_DOT[c]}</Text>
-                <div>
-                  <Text size="xs" c="#c97a4a" fw={600}>Sách {c}</Text>
-                  <Text size="xs" c="#8b8778">"{titles[i]}"</Text>
-                </div>
-              </Group>
-            </div>
-          ))}
-          <Text c="#555" size="xs" ta="center" mt="sm">Đồng đội cần sắp xếp theo thứ tự tăng dần!</Text>
-        </>
-      ) : (
-        <>
-          <Text c="#8b8778" size="xs" mb="md">Sắp xếp sách theo số tăng dần. Hỏi đồng đội!</Text>
-          {order.map((bi, pos) => (
-            <div key={pos} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 12, marginBottom: 6, background: 'rgba(201,122,74,0.04)', border: '1px solid rgba(201,122,74,0.1)', transition: 'transform 0.15s' }}>
-              <div style={{ width: 24, height: 24, borderRadius: 12, background: 'rgba(201,122,74,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <Text c="#c97a4a" fw={700} size="xs">{pos + 1}</Text>
-              </div>
-              <Text size="md">{COLOR_DOT[colors[bi]]}</Text>
-              <Text size="xs" c="#c97a4a" fw={600} style={{ flex: 1 }}>Sách {colors[bi]}</Text>
-              {!solved && (
-                <Group gap={2}>
-                  <ActionIcon variant="subtle" size="xs" color="orange" onClick={() => move(pos, -1)} disabled={pos === 0}><ArrowUp size={12} /></ActionIcon>
-                  <ActionIcon variant="subtle" size="xs" color="orange" onClick={() => move(pos, 1)} disabled={pos === 4}><ArrowDown size={12} /></ActionIcon>
-                </Group>
-              )}
-            </div>
-          ))}
-          {solved && <Text c="#4ade80" ta="center" mt="sm" fw={700} size="sm">📖 Kệ sách trượt sang bên!</Text>}
-        </>
-      )}
+      <Text c="#555" size="xs" mb="sm">Manh mối ({role}):</Text>
+      <ClueList clues={myClues} accent="#c97a4a" />
+      {order.map((bi, pos) => (
+        <div key={pos} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px', borderRadius: 12, marginBottom: 6, background: 'rgba(201,122,74,0.04)', border: '1px solid rgba(201,122,74,0.1)' }}>
+          <div style={{ width: 24, height: 24, borderRadius: 12, background: 'rgba(201,122,74,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Text c="#c97a4a" fw={700} size="xs">{pos + 1}</Text>
+          </div>
+          <Text size="md">{COLOR_DOT[colors[bi]]}</Text>
+          <Text size="xs" c="#c97a4a" fw={600} style={{ flex: 1 }}>Sách {colors[bi]}</Text>
+          {!solved && (
+            <Group gap={2}>
+              <ActionIcon variant="subtle" size="xs" color="orange" onClick={() => move(pos, -1)} disabled={pos === 0}><ArrowUp size={12} /></ActionIcon>
+              <ActionIcon variant="subtle" size="xs" color="orange" onClick={() => move(pos, 1)} disabled={pos === 4}><ArrowDown size={12} /></ActionIcon>
+            </Group>
+          )}
+        </div>
+      ))}
+      {solved && <Text c="#4ade80" ta="center" mt="sm" fw={700} size="sm">📖 Kệ sách trượt sang bên!</Text>}
     </Panel>
   )
 }
 
 // ══════════════════════════════════════
-//  Room 2 — Globe: Compass Dial
+//  Room 2 — Globe: Compass with constraints
 // ══════════════════════════════════════
 
 export function GlobePanel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room2']['globe']; state: { solved: boolean; lat: number; lng: number }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { targetLat, targetLng, hintA, hintB } = params
+  const { targetLat, targetLng, aClues, bClues } = params
   const [local, sync] = useLocalState(state || { solved: false, lat: 0, lng: 0 }, onUpdate)
   const { solved, lat = 0, lng = 0 } = local
   const check = (la: number, ln: number) => Math.abs(la - targetLat) <= 2 && Math.abs(ln - targetLng) <= 2
+  const myClues = role === 'A' ? aClues : bClues
 
   return (
     <Panel title="🌍 Quả Cầu Cổ" onBack={onBack} solved={solved} accent="#2dd4bf">
-      <Text c="#8b8778" size="xs" mb="md">Xoay quả cầu đến tọa độ đúng. Manh mối ở nhật ký!</Text>
+      <Text c="#555" size="xs" mb="sm">Manh mối ({role}) — đọc cho đồng đội:</Text>
+      <ClueList clues={myClues} accent="#2dd4bf" />
       {[
-        { label: 'Kinh độ (Người A)', val: lng, mine: role === 'A', max: 180, onChange: (v: number) => !solved && sync({ lng: v, solved: check(lat, v) }) },
-        { label: 'Vĩ độ (Người B)', val: lat, mine: role === 'B', max: 90, onChange: (v: number) => !solved && sync({ lat: v, solved: check(v, lng) }) },
+        { label: 'Vĩ độ (B chỉnh)', val: lat, mine: role === 'B', max: 90, onChange: (v: number) => !solved && sync({ lat: v, solved: check(v, lng) }) },
+        { label: 'Kinh độ (A chỉnh)', val: lng, mine: role === 'A', max: 180, onChange: (v: number) => !solved && sync({ lng: v, solved: check(lat, v) }) },
       ].map(({ label, val, mine, max, onChange }) => (
         <div key={label} style={{ padding: 12, borderRadius: 12, marginBottom: 8, background: mine ? 'rgba(45,212,191,0.06)' : 'rgba(255,255,255,0.02)', border: `1px solid ${mine ? 'rgba(45,212,191,0.15)' : 'rgba(255,255,255,0.04)'}` }}>
           <Group justify="space-between" mb={6}>
@@ -275,31 +249,27 @@ export function GlobePanel({ role, params, state, onUpdate, onBack }: {
             : <div style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.05)', position: 'relative' }}><div style={{ position: 'absolute', left: `${(val / max) * 100}%`, top: -5, width: 14, height: 14, borderRadius: 7, background: '#2dd4bf', transform: 'translateX(-50%)' }} /></div>}
         </div>
       ))}
-      <div style={{ padding: 10, borderRadius: 10, background: 'rgba(45,212,191,0.04)', border: '1px dashed rgba(45,212,191,0.15)' }}>
-        <Text size="xs" c="#2dd4bf" fw={600}>📜 Gợi ý:</Text>
-        <Text size="xs" c="#8b8778" mt={2}>{role === 'A' ? (hintA || `Vĩ độ mục tiêu: ${targetLat}°`) : (hintB || `Kinh độ mục tiêu: ${targetLng}°`)}</Text>
-        <Text size="xs" c="#555" mt={2}>💡 Giải sách ở kệ để tìm tọa độ!</Text>
-      </div>
       {solved && <Text c="#4ade80" ta="center" mt="md" fw={700} size="sm">🗺️ Quả cầu mở ra!</Text>}
     </Panel>
   )
 }
 
 // ══════════════════════════════════════
-//  Room 3 — Potion: Ingredient Bottles
+//  Room 3 — Potion: Cryptic Riddles
 // ══════════════════════════════════════
 
-const CC: Record<string, string> = { 'Đỏ': '🔴', 'Xanh': '🔵', 'Lục': '🟢', 'Vàng': '🟡' }
 const BOTTLE_COLORS: Record<string, string> = { 'Đỏ': '#ef4444', 'Xanh': '#3b82f6', 'Lục': '#22c55e', 'Vàng': '#eab308' }
 
 export function PotionPanel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room3']['potion']; state: { solved: boolean; mixed: number[] }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { elements, colors, correctOrder, recipes, labels } = params
+  const { colors, aClues, bClues } = params
   const [local, sync] = useLocalState(state || { solved: false, mixed: [] }, onUpdate)
   const { solved, mixed = [] } = local
   const [wrongFlash, setWrongFlash] = useState(false)
+  const { correctOrder } = params
+  const myClues = role === 'A' ? aClues : bClues
 
   function add(elIdx: number) {
     if (solved || mixed.length >= 3) return
@@ -314,54 +284,28 @@ export function PotionPanel({ role, params, state, onUpdate, onBack }: {
 
   return (
     <Panel title="🧪 Pha Chế" onBack={onBack} solved={solved} accent="#a855f7">
-      {role === 'A' ? (
-        <>
-          <Text c="#8b8778" size="xs" mb="sm">Công thức 3 bước. Đọc gợi ý cho đồng đội!</Text>
-          {recipes.map((r, i) => (
-            <div key={i} style={{ padding: '8px 12px', borderRadius: 10, marginBottom: 6, background: 'rgba(168,85,247,0.06)', border: '1px solid rgba(168,85,247,0.12)' }}>
-              <Text size="xs" c="#555">Bước {i + 1}:</Text>
-              <Text size="xs" c="#a855f7" fw={600}>"{r}"</Text>
-            </div>
-          ))}
-        </>
-      ) : (
-        <>
-          <Text c="#8b8778" size="xs" mb="sm">Bảng nguyên tố. Hỏi đồng đội thứ tự!</Text>
-          {labels.map((l, i) => (
-            <div key={i} style={{ padding: '6px 10px', borderRadius: 8, marginBottom: 4, background: 'rgba(168,85,247,0.04)' }}>
-              <Text size="xs" c="#8b8778">{l}</Text>
-            </div>
-          ))}
-        </>
-      )}
+      <Text c="#555" size="xs" mb="sm">Manh mối ({role}):</Text>
+      <ClueList clues={myClues} accent="#a855f7" />
       {/* Cauldron */}
-      <div style={{ textAlign: 'center', margin: '12px 0 8px' }}>
-        <Text size="xs" c="#555" mb={6}>Nồi ({mixed.length}/3)</Text>
+      <div style={{ textAlign: 'center', margin: '8px 0' }}>
         <div style={{
           display: 'flex', gap: 8, justifyContent: 'center', minHeight: 48, alignItems: 'center',
           padding: '8px 16px', borderRadius: 16,
           background: wrongFlash ? 'rgba(239,68,68,0.15)' : solved ? 'rgba(74,222,128,0.08)' : 'rgba(168,85,247,0.06)',
           border: `2px solid ${wrongFlash ? 'rgba(239,68,68,0.4)' : solved ? 'rgba(74,222,128,0.3)' : 'rgba(168,85,247,0.15)'}`,
-          transition: 'all 0.3s',
         }}>
-          {mixed.length === 0 && <Text size="xs" c="#444">Trống</Text>}
+          {mixed.length === 0 && <Text size="xs" c="#444">Nồi trống ({mixed.length}/3)</Text>}
           {mixed.map((ei, i) => (
-            <div key={i} style={{
-              width: 36, height: 36, borderRadius: 18,
-              background: `${BOTTLE_COLORS[colors[ei]]}33`,
-              border: `2px solid ${BOTTLE_COLORS[colors[ei]]}`,
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
+            <div key={i} style={{ width: 36, height: 36, borderRadius: 18, background: `${BOTTLE_COLORS[colors[ei]]}33`, border: `2px solid ${BOTTLE_COLORS[colors[ei]]}`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
               <Text size="sm" fw={700}>{i + 1}</Text>
             </div>
           ))}
         </div>
-        {wrongFlash && <Text size="xs" c="#ef4444" mt={2} fw={600}>💥 Sai thứ tự! Nồi bốc khói...</Text>}
+        {wrongFlash && <Text size="xs" c="#ef4444" mt={2} fw={600}>💥 Sai!</Text>}
       </div>
-      {/* Bottles */}
       {!solved && (
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap', marginTop: 8 }}>
-          {elements.map((_, ei) => {
+        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+          {params.elements.map((_, ei) => {
             const bc = BOTTLE_COLORS[colors[ei]]
             return (
               <button key={ei} type="button" onClick={() => add(ei)} style={{
@@ -387,7 +331,7 @@ export function PotionPanel({ role, params, state, onUpdate, onBack }: {
 }
 
 // ══════════════════════════════════════
-//  Room 3 — Wires: Visual Connection
+//  Room 3 — Wires: Constraint Connection
 // ══════════════════════════════════════
 
 export function WiresPanel({ role, params, state, onUpdate, onBack }: {
@@ -414,37 +358,21 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
     sync({ connections: next, solved: next.every((p, i) => p === correctPorts[i]) })
   }
 
-  function tapWire(wi: number) {
-    if (solved) return
-    setSelectedWire(selectedWire === wi ? null : wi)
-  }
-
-  function tapPort(port: number) {
-    if (solved || selectedWire === null) return
-    connect(selectedWire, port)
-  }
-
   return (
     <Panel title="🔌 Nối Dây" onBack={onBack} solved={solved} accent="#f97316">
-      <Text c="#8b8778" size="xs" mb="sm">Chọn dây bên trái, rồi chọn cổng bên phải để nối.</Text>
-      <div style={{ padding: 10, borderRadius: 10, marginBottom: 12, background: 'rgba(249,115,22,0.04)', border: '1px dashed rgba(249,115,22,0.15)' }}>
-        <Text size="xs" c="#f97316" fw={600} mb={2}>📜 Manh mối:</Text>
-        {myClues.map(wi => <Text key={wi} size="xs" c="#8b8778">{CC[wireColors[wi]]} {wireColors[wi]} → Cổng {correctPorts[wi]}</Text>)}
-      </div>
-      {/* Wires ↔ Ports visual */}
+      <Text c="#555" size="xs" mb="sm">Manh mối ({role}):</Text>
+      <ClueList clues={myClues} accent="#f97316" />
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'stretch', padding: '0 12px', minHeight: 200, position: 'relative' }}>
-        {/* Left: Wires */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, justifyContent: 'center' }}>
           {wireColors.map((color, wi) => {
             const sel = selectedWire === wi
             return (
-              <button key={wi} type="button" onClick={() => tapWire(wi)} style={{
+              <button key={wi} type="button" onClick={() => !solved && setSelectedWire(sel ? null : wi)} style={{
                 ...BTN, width: 72, height: 40, borderRadius: 10,
                 background: sel ? `${WIRE_C[wi]}30` : `${WIRE_C[wi]}12`,
                 border: `2px solid ${sel ? WIRE_C[wi] : `${WIRE_C[wi]}40`}`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4,
                 boxShadow: sel ? `0 0 10px ${WIRE_C[wi]}40` : 'none',
-                transition: 'all 0.15s',
               }}>
                 <div style={{ width: 10, height: 10, borderRadius: 5, background: WIRE_C[wi] }} />
                 <Text size="xs" c="#ccc" fw={600}>{color}</Text>
@@ -452,7 +380,6 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
             )
           })}
         </div>
-        {/* Center: Connection lines (SVG) */}
         <svg style={{ position: 'absolute', left: 72, top: 0, right: 72, bottom: 0, width: 'calc(100% - 144px - 24px)', marginLeft: 12, height: '100%', pointerEvents: 'none' }}>
           {connections.map((port, wi) => {
             if (!port) return null
@@ -461,18 +388,16 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
             return <line key={wi} x1="0" y1={`${y1}%`} x2="100%" y2={`${y2}%`} stroke={WIRE_C[wi]} strokeWidth="3" strokeLinecap="round" opacity={0.7} />
           })}
         </svg>
-        {/* Right: Ports */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, justifyContent: 'center' }}>
           {[1, 2, 3, 4].map(port => {
             const connectedBy = connections.findIndex(p => p === port)
             const isTarget = selectedWire !== null
             return (
-              <button key={port} type="button" onClick={() => tapPort(port)} style={{
+              <button key={port} type="button" onClick={() => { if (selectedWire !== null && !solved) connect(selectedWire, port) }} style={{
                 ...BTN, width: 48, height: 40, borderRadius: 10,
                 background: connectedBy >= 0 ? `${WIRE_C[connectedBy]}20` : (isTarget ? 'rgba(249,115,22,0.1)' : 'rgba(255,255,255,0.03)'),
                 border: `2px solid ${connectedBy >= 0 ? WIRE_C[connectedBy] : (isTarget ? 'rgba(249,115,22,0.4)' : 'rgba(255,255,255,0.08)')}`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                transition: 'all 0.15s',
               }}>
                 <Text size="sm" fw={700} c={connectedBy >= 0 ? WIRE_C[connectedBy] : '#555'}>{port}</Text>
               </button>
@@ -480,7 +405,7 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
           })}
         </div>
       </div>
-      {selectedWire !== null && <Text size="xs" c="#f97316" ta="center" mt="sm">Đang chọn dây {wireColors[selectedWire]} — bấm cổng bên phải</Text>}
+      {selectedWire !== null && <Text size="xs" c="#f97316" ta="center" mt="sm">Đang chọn {wireColors[selectedWire]} — bấm cổng</Text>}
       {solved && <Text c="#4ade80" ta="center" mt="sm" fw={700} size="sm">⚡ Mạch điện kết nối!</Text>}
     </Panel>
   )
@@ -494,11 +419,11 @@ export function Lock1Panel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room4']['lock1']; state: { solved: boolean; code: string[] }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { code: correctCode, aPositions, bPositions } = params
+  const { code: correctCode, aClues, bClues } = params
   const [local, sync] = useLocalState(state || { solved: false, code: ['', '', '', '', '', ''] }, onUpdate)
   const solved = !!local.solved
   const code = padArray(local.code as string[], 6, '')
-  const myPos = role === 'A' ? aPositions : bPositions
+  const myClues = role === 'A' ? aClues : bClues
 
   function tapKey(digit: number) {
     if (solved) return
@@ -523,14 +448,8 @@ export function Lock1Panel({ role, params, state, onUpdate, onBack }: {
 
   return (
     <Panel title="🔢 Mã Số" onBack={onBack} solved={solved} accent="#94a3b8">
-      <Text c="#8b8778" size="xs" mb="sm">6 chữ số. Mỗi người biết 3 vị trí từ nhật ký.</Text>
-      <div style={{ padding: 10, borderRadius: 10, marginBottom: 12, background: 'rgba(148,163,184,0.06)', border: '1px dashed rgba(148,163,184,0.15)' }}>
-        <Text size="xs" c="#94a3b8" fw={600}>📜 Vị trí {myPos.map(p => p + 1).join(', ')}:</Text>
-        <Text size="sm" c="#94a3b8" fw={700} style={{ fontFamily: 'monospace', letterSpacing: 4, marginTop: 2 }}>
-          {Array.from({ length: 6 }, (_, i) => myPos.includes(i) ? correctCode[i] : '_').join(' ')}
-        </Text>
-      </div>
-      {/* Display strip */}
+      <Text c="#555" size="xs" mb="sm">Manh mối ({role}):</Text>
+      <ClueList clues={myClues} accent="#94a3b8" />
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center', marginBottom: 16 }}>
         {code.map((d, i) => {
           const isNext = !d && code.findIndex(x => !x) === i
@@ -539,43 +458,29 @@ export function Lock1Panel({ role, params, state, onUpdate, onBack }: {
               width: 40, height: 48, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center',
               background: d ? 'rgba(148,163,184,0.15)' : 'rgba(255,255,255,0.02)',
               border: `2px solid ${isNext ? 'rgba(148,163,184,0.5)' : d ? 'rgba(148,163,184,0.3)' : 'rgba(255,255,255,0.08)'}`,
-              boxShadow: isNext ? '0 0 8px rgba(148,163,184,0.2)' : 'none',
             }}>
               <Text size="1.3rem" fw={800} c={d ? '#94a3b8' : '#333'}>{d || '·'}</Text>
             </div>
           )
         })}
       </div>
-      {/* Keypad */}
       {!solved && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, maxWidth: 200, margin: '0 auto' }}>
           {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => (
             <button key={n} type="button" onClick={() => tapKey(n)} style={{
-              ...BTN, height: 48, borderRadius: 12,
-              background: 'rgba(148,163,184,0.08)',
-              border: '1px solid rgba(148,163,184,0.15)',
+              ...BTN, height: 48, borderRadius: 12, background: 'rgba(148,163,184,0.08)', border: '1px solid rgba(148,163,184,0.15)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-            }}>
-              <Text size="lg" fw={700} c="#94a3b8">{n}</Text>
-            </button>
+            }}><Text size="lg" fw={700} c="#94a3b8">{n}</Text></button>
           ))}
           <button type="button" onClick={clear} style={{
-            ...BTN, height: 48, borderRadius: 12,
-            background: 'rgba(239,68,68,0.06)',
-            border: '1px solid rgba(239,68,68,0.15)',
+            ...BTN, height: 48, borderRadius: 12, background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.15)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <RotateCcw size={16} color="#ef4444" />
-          </button>
+          }}><RotateCcw size={16} color="#ef4444" /></button>
           <div />
           <button type="button" onClick={backspace} style={{
-            ...BTN, height: 48, borderRadius: 12,
-            background: 'rgba(148,163,184,0.06)',
-            border: '1px solid rgba(148,163,184,0.15)',
+            ...BTN, height: 48, borderRadius: 12, background: 'rgba(148,163,184,0.06)', border: '1px solid rgba(148,163,184,0.15)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <Delete size={16} color="#94a3b8" />
-          </button>
+          }}><Delete size={16} color="#94a3b8" /></button>
         </div>
       )}
       {solved && <Text c="#4ade80" ta="center" mt="md" fw={700} size="sm">🔓 Khóa số đã mở!</Text>}
@@ -591,12 +496,11 @@ export function Lock2Panel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room4']['lock2']; state: { solved: boolean; sequence: (string | null)[] }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { symbols, aPositions, bPositions } = params
+  const { symbols, aClues, bClues } = params
   const [local, sync] = useLocalState(state || { solved: false, sequence: ['', '', '', '', '', ''] }, onUpdate)
   const solved = !!local.solved
   const sequence = padArray(local.sequence as string[], 6, '')
-  const myPos = role === 'A' ? aPositions : bPositions
-  const mySymbols = myPos.map(i => ({ pos: i, sym: symbols[i] }))
+  const myClues = role === 'A' ? aClues : bClues
   const allUniqueSymbols = [...new Set(symbols)]
 
   function rotateSlot(slot: number, dir: 1 | -1) {
@@ -612,12 +516,8 @@ export function Lock2Panel({ role, params, state, onUpdate, onBack }: {
 
   return (
     <Panel title="🔮 Vòng Biểu Tượng" onBack={onBack} solved={solved} accent="#c084fc">
-      <Text c="#8b8778" size="xs" mb="sm">Xoay mỗi vòng để đặt đúng biểu tượng. Mỗi người biết 3 vị trí.</Text>
-      <div style={{ padding: 10, borderRadius: 10, marginBottom: 12, background: 'rgba(192,132,252,0.06)', border: '1px dashed rgba(192,132,252,0.15)' }}>
-        <Text size="xs" c="#c084fc" fw={600} mb={2}>📜 Bạn biết:</Text>
-        <Group gap={8}>{mySymbols.map(({ pos, sym }) => <div key={pos} style={{ textAlign: 'center' }}><Text size="xs" c="#555">#{pos + 1}</Text><Text size="lg">{sym}</Text></div>)}</Group>
-      </div>
-      {/* Ring dials */}
+      <Text c="#555" size="xs" mb="sm">Manh mối ({role}):</Text>
+      <ClueList clues={myClues} accent="#c084fc" />
       <div style={{ display: 'flex', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
         {sequence.map((sym, i) => (
           <div key={i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
@@ -627,27 +527,20 @@ export function Lock2Panel({ role, params, state, onUpdate, onBack }: {
                 ...BTN, width: 44, height: 24, borderRadius: '10px 10px 0 0',
                 background: 'rgba(192,132,252,0.08)', border: '1px solid rgba(192,132,252,0.2)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
-                <ArrowUp size={12} color="#c084fc" />
-              </button>
+              }}><ArrowUp size={12} color="#c084fc" /></button>
             )}
             <div style={{
               width: 48, height: 48, borderRadius: 24,
               background: sym ? 'rgba(192,132,252,0.12)' : 'rgba(255,255,255,0.03)',
               border: `2px solid ${sym ? 'rgba(192,132,252,0.4)' : 'rgba(255,255,255,0.1)'}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: sym ? '0 0 8px rgba(192,132,252,0.15)' : 'none',
-            }}>
-              <Text size="1.3rem">{sym || '·'}</Text>
-            </div>
+            }}><Text size="1.3rem">{sym || '·'}</Text></div>
             {!solved && (
               <button type="button" onClick={() => rotateSlot(i, 1)} style={{
                 ...BTN, width: 44, height: 24, borderRadius: '0 0 10px 10px',
                 background: 'rgba(192,132,252,0.08)', border: '1px solid rgba(192,132,252,0.2)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
-                <ArrowDown size={12} color="#c084fc" />
-              </button>
+              }}><ArrowDown size={12} color="#c084fc" /></button>
             )}
           </div>
         ))}
@@ -665,11 +558,10 @@ export function ClockPanel({ role, params, state, onUpdate, onBack }: {
   role: Role; params: AllPuzzleParams['room4']['lock3']; state: { solved: boolean; hour: number; minute: number }
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
-  const { hour: tH, minute: tM } = params
+  const { hour: tH, minute: tM, aClue, bClue } = params
   const [local, sync] = useLocalState(state || { solved: false, hour: 0, minute: 0 }, onUpdate)
   const { solved, hour = 0, minute = 0 } = local
   const check = (h: number, m: number) => h === tH && m === tM
-  const minLabel = tM === 0 ? 12 : tM / 5
 
   function tapNum(n: number) {
     if (solved) return
@@ -682,12 +574,9 @@ export function ClockPanel({ role, params, state, onUpdate, onBack }: {
 
   return (
     <Panel title="🕐 Đồng Hồ" onBack={onBack} solved={solved} accent="#f472b6">
-      <Text c="#8b8778" size="xs" mb="sm">A xoay kim giờ, B xoay kim phút. Mỗi người biết mục tiêu cho kim đồng đội.</Text>
-      <div style={{ padding: 10, borderRadius: 10, marginBottom: 12, background: 'rgba(244,114,182,0.06)', border: '1px dashed rgba(244,114,182,0.15)' }}>
-        <Text size="xs" c="#f472b6" fw={600}>📜 Nói cho đồng đội:</Text>
-        <Text size="xs" c="#8b8778" mt={2}>{role === 'A' ? `Kim phút chỉ số ${minLabel}` : `Kim giờ chỉ số ${tH}`}</Text>
-      </div>
-      {/* Clock face */}
+      <Text c="#555" size="xs" mb="sm">Manh mối ({role}) — đọc cho đồng đội:</Text>
+      <ClueList clues={[role === 'A' ? aClue : bClue]} accent="#f472b6" />
+      <Text c="#555" size="xs" mb="sm" ta="center">{role === 'A' ? 'Bạn xoay kim giờ' : 'Bạn xoay kim phút'}</Text>
       <div style={{ position: 'relative', width: 200, height: 200, margin: '0 auto' }}>
         <div style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: 'rgba(20,18,30,0.9)', border: '2px solid rgba(244,114,182,0.25)' }} />
         {Array.from({ length: 12 }, (_, i) => {
