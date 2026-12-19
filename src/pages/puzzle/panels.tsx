@@ -1,14 +1,13 @@
 import { useState } from 'react'
 import { ActionIcon, Badge, Group, Slider, Text } from '@mantine/core'
 import { ArrowDown, ArrowUp, ChevronLeft, RotateCcw } from 'lucide-react'
-import { motion } from 'framer-motion'
 import type { AllPuzzleParams, Role } from './types'
 
 // ── Shared wrapper ──
 
 function Panel({ title, onBack, solved, children }: { title: string; onBack: () => void; solved?: boolean; children: React.ReactNode }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 30 }} style={{ padding: '12px 12px 0' }}>
+    <div style={{ padding: '12px 12px 0' }}>
       <div style={{ background: 'rgba(20,18,30,0.97)', border: '1px solid rgba(212,168,83,0.15)', borderRadius: 20, padding: '16px 16px 20px', backdropFilter: 'blur(20px)' }}>
         <Group justify="space-between" mb="sm">
           <Group gap={6}>
@@ -19,36 +18,29 @@ function Panel({ title, onBack, solved, children }: { title: string; onBack: () 
         </Group>
         {children}
       </div>
-    </motion.div>
+    </div>
   )
 }
 
 // ── Digit slot (tap to cycle 1-9) ──
 
 function Digit({ value, symbol, onChange, disabled }: { value: number | null; symbol?: string; onChange: (v: number) => void; disabled?: boolean }) {
-  const next = value === null || value === 0 ? 1 : value >= 9 ? 1 : value + 1
-  const handleTap = (e: React.TouchEvent | React.MouseEvent) => {
-    e.preventDefault()
-    e.stopPropagation()
-    if (!disabled) onChange(next)
-  }
   return (
     <div style={{ textAlign: 'center' }}>
       {symbol && <Text size="1.5rem" mb={6}>{symbol}</Text>}
-      <div
-        onTouchEnd={handleTap}
-        onClick={handleTap}
-        role="button"
+      <button
+        type="button"
+        onClick={() => { if (!disabled) onChange(value === null || value === 0 ? 1 : value >= 9 ? 1 : value + 1) }}
         style={{
           width: 48, height: 58, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center',
           background: value ? 'rgba(212,168,83,0.12)' : 'rgba(255,255,255,0.03)',
           border: `2px solid ${value ? 'rgba(212,168,83,0.4)' : 'rgba(255,255,255,0.1)'}`,
           cursor: disabled ? 'default' : 'pointer', userSelect: 'none', touchAction: 'manipulation',
-          WebkitTapHighlightColor: 'transparent',
+          WebkitTapHighlightColor: 'transparent', padding: 0, outline: 'none',
         }}
       >
         <Text size="1.5rem" fw={800} c={value ? '#d4a853' : '#444'}>{value || '?'}</Text>
-      </div>
+      </button>
     </div>
   )
 }
@@ -132,14 +124,15 @@ export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
           const isActive = cells[i]
           return [
             i % 4 === 0 && <Text key={`r${i / 4}`} size="xs" c="#555" fw={600} style={{ display: 'flex', alignItems: 'center' }}>{rows[i / 4]}</Text>,
-            <motion.div key={i} whileTap={solved ? {} : { scale: 0.85 }} onTouchEnd={(e) => { e.preventDefault(); toggle(i) }} onClick={() => toggle(i)} style={{
+            <button key={i} type="button" onClick={() => toggle(i)} style={{
               aspectRatio: '1', borderRadius: 8, cursor: solved ? 'default' : 'pointer',
               background: isActive ? (isMyTarget ? 'rgba(212,168,83,0.5)' : 'rgba(212,168,83,0.3)') : (isMyTarget ? 'rgba(212,168,83,0.12)' : 'rgba(255,255,255,0.03)'),
               border: `2px solid ${isMyTarget ? 'rgba(212,168,83,0.5)' : isActive ? 'rgba(212,168,83,0.3)' : 'rgba(255,255,255,0.08)'}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center', touchAction: 'manipulation',
+              padding: 0, outline: 'none', WebkitTapHighlightColor: 'transparent',
             }}>
               {isActive && <div style={{ width: 10, height: 10, borderRadius: 5, background: '#d4a853' }} />}
-            </motion.div>,
+            </button>,
           ]
         })}
       </div>
@@ -190,7 +183,7 @@ export function BooksPanel({ role, params, state, onUpdate, onBack }: {
         <>
           <Text c="#8b8778" size="xs" mb="md">Sắp xếp sách theo số tăng dần. Hỏi đồng đội!</Text>
           {order.map((bi, pos) => (
-            <motion.div key={bi} layout style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, marginBottom: 6, background: 'rgba(212,168,83,0.04)', border: '1px solid rgba(212,168,83,0.1)' }}>
+            <div key={bi} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, marginBottom: 6, background: 'rgba(212,168,83,0.04)', border: '1px solid rgba(212,168,83,0.1)' }}>
               <Text c="#555" fw={700} size="sm" style={{ width: 20 }}>{pos + 1}</Text>
               <Text size="md">{COLOR_DOT[colors[bi]]}</Text>
               <Text size="xs" c="#d4a853" fw={600} style={{ flex: 1 }}>Sách {colors[bi]}</Text>
@@ -200,7 +193,7 @@ export function BooksPanel({ role, params, state, onUpdate, onBack }: {
                   <ActionIcon variant="subtle" size="xs" color="yellow" onClick={() => move(pos, 1)} disabled={pos === 4}><ArrowDown size={12} /></ActionIcon>
                 </Group>
               )}
-            </motion.div>
+            </div>
           ))}
           {solved && <Text c="#4ade80" ta="center" mt="sm" fw={700} size="sm">📖 Kệ sách trượt sang bên!</Text>}
         </>
@@ -300,21 +293,22 @@ export function PotionPanel({ role, params, state, onUpdate, onBack }: {
           border: `1.5px solid ${wrongFlash ? 'rgba(239,68,68,0.3)' : solved ? 'rgba(74,222,128,0.3)' : 'rgba(255,255,255,0.06)'}`,
         }}>
           {mixed.length === 0 && <Text size="xs" c="#444">Trống</Text>}
-          {mixed.map((ei, i) => <motion.span key={i} initial={{ scale: 0 }} animate={{ scale: 1 }} style={{ fontSize: 20 }}>{CC[colors[ei]]}</motion.span>)}
+          {mixed.map((ei, i) => <span key={i} style={{ fontSize: 20 }}>{CC[colors[ei]]}</span>)}
         </div>
         {wrongFlash && <Text size="xs" c="#ef4444" mt={2}>Sai thứ tự!</Text>}
       </div>
       {!solved && (
         <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
           {elements.map((_, ei) => (
-            <motion.div key={ei} whileTap={{ scale: 0.88 }} onTouchEnd={(e) => { e.preventDefault(); add(ei) }} onClick={() => add(ei)} style={{
+            <button key={ei} type="button" onClick={() => add(ei)} style={{
               width: 56, height: 68, borderRadius: 12, cursor: 'pointer',
               background: 'rgba(212,168,83,0.05)', border: '1px solid rgba(212,168,83,0.12)',
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, touchAction: 'manipulation',
+              padding: 0, outline: 'none', WebkitTapHighlightColor: 'transparent',
             }}>
               <Text size="lg">{CC[colors[ei]]}</Text>
               <Text size="xs" c="#8b8778">{colors[ei]}</Text>
-            </motion.div>
+            </button>
           ))}
           <ActionIcon variant="subtle" color="gray" size={36} radius="xl" onClick={() => !solved && onUpdate({ mixed: [], solved: false })} style={{ alignSelf: 'center' }}>
             <RotateCcw size={14} />
@@ -360,15 +354,16 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
               const on = connections[wi] === port
               const taken = !on && connections.some(p => p === port)
               return (
-                <motion.div key={port} whileTap={solved || taken ? {} : { scale: 0.85 }} onTouchEnd={(e) => { e.preventDefault(); !taken && connect(wi, port) }} onClick={() => !taken && connect(wi, port)} style={{
+                <button key={port} type="button" onClick={() => !taken && connect(wi, port)} style={{
                   width: 40, height: 40, borderRadius: 10,
                   background: on ? 'rgba(212,168,83,0.2)' : 'rgba(255,255,255,0.02)',
                   border: `2px solid ${on ? '#d4a853' : taken ? 'rgba(255,255,255,0.04)' : 'rgba(255,255,255,0.08)'}`,
                   display: 'flex', alignItems: 'center', justifyContent: 'center',
                   cursor: solved || taken ? 'default' : 'pointer', opacity: taken ? 0.3 : 1, touchAction: 'manipulation',
+                  padding: 0, outline: 'none', WebkitTapHighlightColor: 'transparent',
                 }}>
                   <Text size="xs" fw={700} c={on ? '#d4a853' : '#555'}>{port}</Text>
-                </motion.div>
+                </button>
               )
             })}
           </div>
@@ -450,12 +445,13 @@ export function Lock2Panel({ role, params, state, onUpdate, onBack }: {
           <Text size="xs" c="#555">→</Text>
           <div style={{ display: 'flex', gap: 4 }}>
             {[0, 1, 2, 3, 4, 5].map(slot => (
-              <motion.div key={slot} whileTap={{ scale: 0.85 }} onTouchEnd={(e) => { e.preventDefault(); place(slot, sym) }} onClick={() => place(slot, sym)} style={{
+              <button key={slot} type="button" onClick={() => place(slot, sym)} style={{
                 width: 32, height: 32, borderRadius: 7,
                 background: sequence[slot] === sym ? 'rgba(212,168,83,0.2)' : 'rgba(255,255,255,0.02)',
                 border: `1.5px solid ${sequence[slot] === sym ? '#d4a853' : 'rgba(255,255,255,0.06)'}`,
                 display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', touchAction: 'manipulation',
-              }}><Text size="xs" c="#555">{slot + 1}</Text></motion.div>
+                padding: 0, outline: 'none', WebkitTapHighlightColor: 'transparent',
+              }}><Text size="xs" c="#555">{slot + 1}</Text></button>
             ))}
           </div>
         </div>
@@ -498,13 +494,14 @@ export function ClockPanel({ role, params, state, onUpdate, onBack }: {
           const x = 100 + Math.cos(a) * r; const y = 100 + Math.sin(a) * r
           const active = (role === 'A' && hour === n) || (role === 'B' && minute === (n * 5 === 60 ? 0 : n * 5))
           return (
-            <motion.div key={n} whileTap={solved ? {} : { scale: 0.8 }} onTouchEnd={(e) => { e.preventDefault(); tapNum(n) }} onClick={() => tapNum(n)} style={{
+            <button key={n} type="button" onClick={() => tapNum(n)} style={{
               position: 'absolute', left: x - 14, top: y - 14, width: 28, height: 28, borderRadius: 14,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               cursor: solved ? 'default' : 'pointer',
               background: active ? 'rgba(212,168,83,0.25)' : 'transparent',
               border: `1px solid rgba(212,168,83,0.15)`, touchAction: 'manipulation',
-            }}><Text size="xs" fw={600} c="#d4a853">{n}</Text></motion.div>
+              padding: 0, outline: 'none', WebkitTapHighlightColor: 'transparent',
+            }}><Text size="xs" fw={600} c="#d4a853">{n}</Text></button>
           )
         })}
         {hour > 0 && <div style={{ position: 'absolute', left: 100, top: 100, width: 45, height: 4, borderRadius: 2, background: '#ef4444', transformOrigin: '0 50%', transform: `rotate(${hAngle}deg)`, transition: 'transform 0.3s', zIndex: 2 }} />}

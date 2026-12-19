@@ -295,20 +295,11 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
         </div>
 
         {/* Puzzle panel overlay */}
-        <AnimatePresence mode="wait">
-          {activePanel && (
-            <motion.div
-              key={activePanel}
-              initial={{ opacity: 0, y: 40 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 40 }}
-              transition={{ duration: 0.25 }}
-              style={{ flex: 1, overflow: 'auto', minHeight: 0, touchAction: 'manipulation', position: 'relative', zIndex: 5 }}
-            >
-              {renderPanel()}
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {activePanel && (
+          <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', minHeight: 0, WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', position: 'relative', zIndex: 5 }}>
+            {renderPanel()}
+          </div>
+        )}
 
         {/* Tap hint when no panel open */}
         {!activePanel && (
