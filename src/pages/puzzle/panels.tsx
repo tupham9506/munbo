@@ -19,13 +19,17 @@ function useLocalState<T extends Record<string, unknown>>(
   }, [serverState])
 
   const update = (patch: Record<string, unknown>) => {
-    const next = { ...local, ...patch } as T
-    setLocal(next)
+    setLocal(prev => ({ ...prev, ...patch } as T))
     pendingRef.current = true
     onUpdate(patch)
   }
 
   return [local, update] as const
+}
+
+function padArray<T>(arr: T[] | undefined, len: number, fill: T): T[] {
+  if (!arr || !Array.isArray(arr)) return new Array(len).fill(fill)
+  return Array.from({ length: len }, (_, i) => arr[i] ?? fill)
 }
 
 // ── Shared wrapper ──
@@ -50,21 +54,22 @@ function Panel({ title, onBack, solved, children }: { title: string; onBack: () 
 // ── Digit slot (tap to cycle 1-9) ──
 
 function Digit({ value, symbol, onChange, disabled }: { value: number | null; symbol?: string; onChange: (v: number) => void; disabled?: boolean }) {
+  const v = typeof value === 'number' && !Number.isNaN(value) ? value : 0
   return (
     <div style={{ textAlign: 'center' }}>
       {symbol && <Text size="1.5rem" mb={6}>{symbol}</Text>}
       <button
         type="button"
-        onClick={() => { if (!disabled) onChange(value === null || value === 0 ? 1 : value >= 9 ? 1 : value + 1) }}
+        onClick={() => { if (!disabled) onChange(v >= 9 ? 1 : v + 1) }}
         style={{
           width: 48, height: 58, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center',
-          background: value ? 'rgba(212,168,83,0.12)' : 'rgba(255,255,255,0.03)',
-          border: `2px solid ${value ? 'rgba(212,168,83,0.4)' : 'rgba(255,255,255,0.1)'}`,
+          background: v ? 'rgba(212,168,83,0.12)' : 'rgba(255,255,255,0.03)',
+          border: `2px solid ${v ? 'rgba(212,168,83,0.4)' : 'rgba(255,255,255,0.1)'}`,
           cursor: disabled ? 'default' : 'pointer', userSelect: 'none', touchAction: 'manipulation',
           WebkitTapHighlightColor: 'transparent', padding: 0, outline: 'none',
         }}
       >
-        <Text size="1.5rem" fw={800} c={value ? '#d4a853' : '#444'}>{value || '?'}</Text>
+        <Text size="1.5rem" fw={800} c={v ? '#d4a853' : '#444'}>{v || '?'}</Text>
       </button>
     </div>
   )
@@ -80,7 +85,8 @@ export function MirrorPanel({ role, params, state, onUpdate, onBack }: {
 }) {
   const { symbols, digits, lockOrder, riddles } = params
   const [local, sync] = useLocalState(state || { solved: false, inputs: [0, 0, 0, 0] }, onUpdate)
-  const { solved, inputs = [0, 0, 0, 0] } = local
+  const solved = !!local.solved
+  const inputs = padArray(local.inputs as number[], 4, 0)
 
   function set(slot: number, v: number) {
     if (solved) return
@@ -125,7 +131,8 @@ export function PaintingPanel({ role, params, state, onUpdate, onBack }: {
 }) {
   const { targetCells, aCells, bCells, hintA, hintB } = params
   const [local, sync] = useLocalState(state || { solved: false, cells: new Array(16).fill(false) }, onUpdate)
-  const { solved, cells = new Array(16).fill(false) } = local
+  const solved = !!local.solved
+  const cells = padArray(local.cells as boolean[], 16, false)
   const myCells = role === 'A' ? aCells : bCells
   const myHint = role === 'A' ? hintA : hintB
   const rows = ['A', 'B', 'C', 'D']
@@ -180,7 +187,8 @@ export function BooksPanel({ role, params, state, onUpdate, onBack }: {
 }) {
   const { colors, titles, correctOrder } = params
   const [local, sync] = useLocalState(state || { solved: false, order: [0, 1, 2, 3, 4] }, onUpdate)
-  const { solved, order = [0, 1, 2, 3, 4] } = local
+  const solved = !!local.solved
+  const order = padArray(local.order as number[], 5, 0)
 
   function move(from: number, dir: -1 | 1) {
     if (solved) return
@@ -340,7 +348,7 @@ export function PotionPanel({ role, params, state, onUpdate, onBack }: {
               <Text size="xs" c="#8b8778">{colors[ei]}</Text>
             </button>
           ))}
-          <ActionIcon variant="subtle" color="gray" size={36} radius="xl" onClick={() => !solved && onUpdate({ mixed: [], solved: false })} style={{ alignSelf: 'center' }}>
+          <ActionIcon variant="subtle" color="gray" size={36} radius="xl" onClick={() => !solved && sync({ mixed: [], solved: false })} style={{ alignSelf: 'center' }}>
             <RotateCcw size={14} />
           </ActionIcon>
         </div>
@@ -356,7 +364,8 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
 }) {
   const { wireColors, correctPorts, aClues, bClues } = params
   const [local, sync] = useLocalState(state || { solved: false, connections: [0, 0, 0, 0] }, onUpdate)
-  const { solved, connections = [0, 0, 0, 0] } = local
+  const solved = !!local.solved
+  const connections = padArray(local.connections as number[], 4, 0)
   const myClues = role === 'A' ? aClues : bClues
 
   function connect(wire: number, port: number) {
@@ -415,7 +424,8 @@ export function Lock1Panel({ role, params, state, onUpdate, onBack }: {
 }) {
   const { code: correctCode, aPositions, bPositions } = params
   const [local, sync] = useLocalState(state || { solved: false, code: ['', '', '', '', '', ''] }, onUpdate)
-  const { solved, code = ['', '', '', '', '', ''] } = local
+  const solved = !!local.solved
+  const code = padArray(local.code as string[], 6, '')
   const myPos = role === 'A' ? aPositions : bPositions
 
   function tap(pos: number) {
@@ -448,7 +458,8 @@ export function Lock2Panel({ role, params, state, onUpdate, onBack }: {
 }) {
   const { symbols, aPositions, bPositions } = params
   const [local, sync] = useLocalState(state || { solved: false, sequence: ['', '', '', '', '', ''] }, onUpdate)
-  const { solved, sequence = ['', '', '', '', '', ''] } = local
+  const solved = !!local.solved
+  const sequence = padArray(local.sequence as string[], 6, '')
   const myPos = role === 'A' ? aPositions : bPositions
   const mySymbols = myPos.map(i => ({ pos: i, sym: symbols[i] }))
 
