@@ -4,6 +4,7 @@ import { ChevronLeft } from 'lucide-react'
 import Home from './pages/Home'
 import JoinRoom from './pages/JoinRoom'
 import TuLayGame from './pages/TuLayGame'
+import PuzzleGame from './pages/puzzle'
 import './index.css'
 
 type Page =
@@ -50,7 +51,10 @@ export default function App() {
           <ChevronLeft size={20} />
         </ActionIcon>
       </div>
-      <TuLayGame roomId={page.roomId} playerName={page.playerName} />
+      {page.game === 'puzzle'
+        ? <PuzzleGame roomId={page.roomId} playerName={page.playerName} />
+        : <TuLayGame roomId={page.roomId} playerName={page.playerName} />
+      }
     </div>
   )
 }

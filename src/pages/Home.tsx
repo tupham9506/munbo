@@ -1,5 +1,5 @@
 import { Card, Group, Text } from '@mantine/core'
-import { Gamepad2, Type, Zap } from 'lucide-react'
+import { Gamepad2, Type, Zap, KeyRound } from 'lucide-react'
 import { motion } from 'framer-motion'
 
 interface HomeProps {
@@ -8,6 +8,7 @@ interface HomeProps {
 
 const games = [
   { id: 'tulay', name: 'Từ Láy', icon: Type },
+  { id: 'puzzle', name: 'Bí Ẩn', icon: KeyRound },
 ]
 
 export default function Home({ onSelectGame }: HomeProps) {

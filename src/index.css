@@ -179,3 +179,19 @@ body {
 .emoji-fly-spin {
   animation: emoji-fly-spin 2.5s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
 }
+
+/* ── Puzzle Game ── */
+
+.puzzle-bg {
+  background: linear-gradient(180deg, #0a0a14 0%, #12101a 50%, #0d0b15 100%);
+  min-height: 100dvh;
+  color: #e2e0d8;
+}
+
+.puzzle-fog {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 30%, transparent 20%, rgba(10,10,20,0.6) 100%);
+  z-index: 1;
+}
