@@ -26,10 +26,15 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick, 
       scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_HORIZONTALLY },
       scene: [Room1Scene, Room2Scene, Room3Scene, Room4Scene],
       autoFocus: false,
-      input: { activePointers: 0 },
+      input: false,
     })
 
     gameRef.current = game
+
+    // Prevent canvas from capturing any touch events
+    game.events.once('ready', () => {
+      if (game.canvas) game.canvas.style.pointerEvents = 'none'
+    })
     return () => { game.destroy(true); gameRef.current = null }
   }, [])
 
