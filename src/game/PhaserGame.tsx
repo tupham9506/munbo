@@ -27,7 +27,7 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick }
       backgroundColor: '#0a0a14',
       scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_HORIZONTALLY },
       scene: [Room1Scene, Room2Scene, Room3Scene, Room4Scene],
-      autoStart: false,
+      autoFocus: false,
       input: { activePointers: 2 },
     })
 
