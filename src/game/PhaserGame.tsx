@@ -27,7 +27,7 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick, 
       scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_HORIZONTALLY },
       scene: [Room1Scene, Room2Scene, Room3Scene, Room4Scene],
       autoFocus: false,
-      input: { activePointers: 2 },
+      input: { activePointers: 2, touch: { capture: false } },
     })
 
     gameRef.current = game
@@ -67,6 +67,12 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, onObjectClick, 
       game.events.once('ready', tryStart)
     }
   }, [currentRoom, solvedPuzzles])
+
+  useEffect(() => {
+    const game = gameRef.current
+    if (!game?.input) return
+    game.input.enabled = !inputDisabled
+  }, [inputDisabled])
 
   return (
     <div
