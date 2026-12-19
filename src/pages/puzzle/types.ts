@@ -38,9 +38,8 @@ export function createRng(seed: number) {
 export interface Room1Params {
   mirror: { symbols: string[]; digits: number[]; lockOrder: number[]; riddles: string[] }
   painting: { targetCells: number[]; aCells: number[]; bCells: number[]; hintA: string; hintB: string }
-  noteA: string
-  noteB: string
-  cipherKey: number
+  codeHintA: string
+  codeHintB: string
 }
 
 export interface Room2Params {
@@ -109,6 +108,9 @@ function genMirrorRiddles(symbols: string[], digits: number[]): string[] {
   riddles.push(`Tổng ${sorted[0].s} và ${sorted[3].s} là ${sorted[0].d + sorted[3].d}`)
   riddles.push(`${sorted[3].s} là số lớn nhất, ${sorted[0].s} là nhỏ nhất`)
 
+  const total = sorted[0].d + sorted[1].d + sorted[2].d + sorted[3].d
+  riddles.push(`Tổng 4 biểu tượng là ${total}`)
+
   return riddles
 }
 
@@ -133,8 +135,9 @@ export function generatePuzzles(roomId: string): AllPuzzleParams {
   const hintForA = `Ô ẩn: cùng hàng với ${ROWS[Math.floor(hiddenA[0] / 4)]}-${(hiddenA[0] % 4) + 1 > 2 ? 'phải' : 'trái'}`
   const hintForB = `Ô ẩn: cùng cột ${(hiddenB[0] % 4) + 1}, hàng ${ROWS[Math.floor(hiddenB[0] / 4)]}`
 
-  const cipherKey = rng.nextInt(2, 5)
   const r4Code = Array.from({ length: 6 }, () => rng.nextInt(1, 9)).join('')
+  const codeHintA = `Vị trí 4-5-6: ${r4Code[3]} ${r4Code[4]} ${r4Code[5]}`
+  const codeHintB = `Vị trí 1-2-3: ${r4Code[0]} ${r4Code[1]} ${r4Code[2]}`
 
   // ── Room 2 ──
   const bookNumbers = rng.shuffle([1, 2, 3, 4, 5])
@@ -142,13 +145,11 @@ export function generatePuzzles(roomId: string): AllPuzzleParams {
   const correctBookOrder = bookNumbers.map((n, i) => ({ n, i })).sort((a, b) => a.n - b.n).map(x => x.i)
   const decoyTitle = rng.pick(BOOK_TITLES[rng.nextInt(1, 5)])
 
-  // Globe clues are indirect — reference cipher from room 1
-  const globeLat = rng.nextInt(15, 75)
-  const globeLng = rng.nextInt(20, 160)
-  const globeHintA = `Vĩ độ = ${Math.floor(globeLat / cipherKey)} × chìa khóa phòng 1`
-  const globeHintB = `Kinh độ = ${Math.floor(globeLng / cipherKey)} × chìa khóa phòng 1`
-  const actualLat = Math.floor(globeLat / cipherKey) * cipherKey
-  const actualLng = Math.floor(globeLng / cipherKey) * cipherKey
+  // Globe: each player gets one coordinate directly
+  const actualLat = rng.nextInt(15, 75)
+  const actualLng = rng.nextInt(20, 160)
+  const globeHintA = `Vĩ độ cần chỉnh: ${actualLat}°`
+  const globeHintB = `Kinh độ cần chỉnh: ${actualLng}°`
 
   const lock2Symbols = rng.shuffle(ALL_SYMBOLS).slice(0, 6)
   const lock2Shuffle = rng.shuffle([0, 1, 2, 3, 4, 5])
@@ -169,10 +170,6 @@ export function generatePuzzles(roomId: string): AllPuzzleParams {
   const lock3Hour = rng.nextInt(1, 12)
   const lock3Minute = rng.nextInt(0, 11) * 5
 
-  // ── Encoded note pieces for room 4 code (use cipher from room 1) ──
-  const encodedNoteA = r4Code.slice(3).split('').map(c => ((parseInt(c) + cipherKey - 1) % 9) + 1).join('')
-  const encodedNoteB = r4Code.slice(0, 3).split('').map(c => ((parseInt(c) + cipherKey - 1) % 9) + 1).join('')
-
   return {
     room1: {
       mirror: { symbols: r1Symbols, digits: r1Digits, lockOrder: r1LockOrder, riddles: mirrorRiddles },
@@ -181,9 +178,8 @@ export function generatePuzzles(roomId: string): AllPuzzleParams {
         aCells: r1ACells, bCells: r1BCells,
         hintA: hintForA, hintB: hintForB,
       },
-      noteA: encodedNoteA,
-      noteB: encodedNoteB,
-      cipherKey,
+      codeHintA,
+      codeHintB,
     },
     room2: {
       books: { colors: [...BOOK_COLORS], numbers: bookNumbers, titles: bookTitles, correctOrder: correctBookOrder, decoyTitle },
@@ -218,22 +214,20 @@ export function getJournalEntries(params: AllPuzzleParams, solved: Record<string
   const entries: JournalEntry[] = []
 
   if (solved.r1_mirror) {
-    entries.push({ text: 'Gương soi hé lộ mối liên hệ giữa biểu tượng và số. Hãy ghi nhớ!', visibleTo: 'all', room: 1, icon: '🪞' })
-    entries.push({ text: `🔑 Chìa khóa bí mật: ${params.room1.cipherKey}. Con số này sẽ cần dùng lại...`, visibleTo: 'A', room: 1, icon: '🔑' })
-    entries.push({ text: '🔑 Đồng đội A biết "chìa khóa" — một con số quan trọng cho các phòng sau.', visibleTo: 'B', room: 1, icon: '🔑' })
+    entries.push({ text: 'Gương soi hé lộ mối liên hệ giữa biểu tượng và số. Ghi nhớ kết quả!', visibleTo: 'all', room: 1, icon: '🪞' })
   }
 
   if (solved.r1_painting) {
-    entries.push({ text: 'Bức tranh hé lộ ngăn bí mật. Bên trong có mảnh giấy mã hóa...', visibleTo: 'all', room: 1, icon: '🖼️' })
-    entries.push({ text: `📜 Mảnh giấy MÃ HÓA: _ _ _ ${params.room1.noteA.split('').join(' ')} (phải giải mã bằng chìa khóa!)`, visibleTo: 'A', room: 1, icon: '📜' })
-    entries.push({ text: `📜 Mảnh giấy MÃ HÓA: ${params.room1.noteB.split('').join(' ')} _ _ _ (phải giải mã bằng chìa khóa!)`, visibleTo: 'B', room: 1, icon: '📜' })
-    entries.push({ text: '💡 Giải mã: lấy mỗi số trên giấy, trừ đi chìa khóa (quay vòng 1-9)', visibleTo: 'all', room: 1, icon: '💡' })
+    entries.push({ text: 'Bức tranh hé lộ ngăn bí mật. Bên trong có mảnh giấy ghi mã số cửa cuối...', visibleTo: 'all', room: 1, icon: '🖼️' })
+    entries.push({ text: `📜 Mảnh giấy: ${params.room1.codeHintA}`, visibleTo: 'A', room: 1, icon: '📜' })
+    entries.push({ text: `📜 Mảnh giấy: ${params.room1.codeHintB}`, visibleTo: 'B', room: 1, icon: '📜' })
+    entries.push({ text: '💡 Ghép 2 mảnh giấy lại sẽ được mã 6 số cho cửa phòng cuối!', visibleTo: 'all', room: 1, icon: '💡' })
   }
 
   if (solved.r2_books) {
-    entries.push({ text: 'Kệ sách trượt sang bên. Có trang giấy rơi ra từ cuốn sách cuối cùng...', visibleTo: 'all', room: 2, icon: '📚' })
-    entries.push({ text: `📐 Ghi chú kỳ lạ: "${params.room2.globe.hintA}"`, visibleTo: 'A', room: 2, icon: '📐' })
-    entries.push({ text: `📐 Ghi chú kỳ lạ: "${params.room2.globe.hintB}"`, visibleTo: 'B', room: 2, icon: '📐' })
+    entries.push({ text: 'Kệ sách trượt sang bên. Bên trong có trang giấy ghi tọa độ...', visibleTo: 'all', room: 2, icon: '📚' })
+    entries.push({ text: `📐 Trang giấy: "${params.room2.globe.hintA}" — đọc cho đồng đội!`, visibleTo: 'A', room: 2, icon: '📐' })
+    entries.push({ text: `📐 Trang giấy: "${params.room2.globe.hintB}" — đọc cho đồng đội!`, visibleTo: 'B', room: 2, icon: '📐' })
   }
 
   if (solved.r2_globe) {
