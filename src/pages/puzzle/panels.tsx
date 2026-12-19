@@ -79,8 +79,8 @@ export function MirrorPanel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { symbols, digits, lockOrder, riddles } = params
-  const [local, sync] = useLocalState(state || { solved: false, inputs: [null, null, null, null] }, onUpdate)
-  const { solved, inputs = [null, null, null, null] } = local
+  const [local, sync] = useLocalState(state || { solved: false, inputs: [0, 0, 0, 0] }, onUpdate)
+  const { solved, inputs = [0, 0, 0, 0] } = local
 
   function set(slot: number, v: number) {
     if (solved) return
@@ -355,16 +355,16 @@ export function WiresPanel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { wireColors, correctPorts, aClues, bClues } = params
-  const [local, sync] = useLocalState(state || { solved: false, connections: [null, null, null, null] }, onUpdate)
-  const { solved, connections = [null, null, null, null] } = local
+  const [local, sync] = useLocalState(state || { solved: false, connections: [0, 0, 0, 0] }, onUpdate)
+  const { solved, connections = [0, 0, 0, 0] } = local
   const myClues = role === 'A' ? aClues : bClues
 
   function connect(wire: number, port: number) {
     if (solved) return
     const next = [...connections]
-    if (next[wire] === port) { next[wire] = null } else {
+    if (next[wire] === port) { next[wire] = 0 } else {
       const other = next.findIndex(p => p === port)
-      if (other !== -1) next[other] = null
+      if (other !== -1) next[other] = 0
       next[wire] = port
     }
     sync({ connections: next, solved: next.every((p, i) => p === correctPorts[i]) })
@@ -447,8 +447,8 @@ export function Lock2Panel({ role, params, state, onUpdate, onBack }: {
   onUpdate: (d: Record<string, unknown>) => void; onBack: () => void
 }) {
   const { symbols, aPositions, bPositions } = params
-  const [local, sync] = useLocalState(state || { solved: false, sequence: [null, null, null, null, null, null] }, onUpdate)
-  const { solved, sequence = [null, null, null, null, null, null] } = local
+  const [local, sync] = useLocalState(state || { solved: false, sequence: ['', '', '', '', '', ''] }, onUpdate)
+  const { solved, sequence = ['', '', '', '', '', ''] } = local
   const myPos = role === 'A' ? aPositions : bPositions
   const mySymbols = myPos.map(i => ({ pos: i, sym: symbols[i] }))
 
