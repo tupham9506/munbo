@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import Home from './pages/Home'
 import TuLayGame from './pages/TuLayGame'
 import PuzzleGame from './pages/puzzle'
+import DetectiveGame from './pages/detective'
 import './index.css'
 
 type Page =
@@ -37,7 +38,9 @@ export default function App() {
     <div className="relative max-w-2xl mx-auto">
       {page.game === 'puzzle'
         ? <PuzzleGame roomId={page.roomId} playerName={page.playerName} onExit={() => setPage({ name: 'home' })} />
-        : <TuLayGame roomId={page.roomId} playerName={page.playerName} />
+        : page.game === 'detective'
+          ? <DetectiveGame roomId={page.roomId} playerName={page.playerName} onExit={() => setPage({ name: 'home' })} />
+          : <TuLayGame roomId={page.roomId} playerName={page.playerName} />
       }
     </div>
   )

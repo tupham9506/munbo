@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Button, Card, Group, Text, TextInput, ActionIcon, Stack } from '@mantine/core'
-import { Gamepad2, Type, Zap, KeyRound, Plus, Lock, User, ChevronLeft } from 'lucide-react'
+import { Gamepad2, Type, Zap, KeyRound, Search, Plus, Lock, User, ChevronLeft } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { createLobbyRoom, onLobbyRooms, type LobbyRoom } from '../services/puzzleFirebase'
 
@@ -15,6 +15,7 @@ function loadName(): string {
 const games = [
   { id: 'tulay', name: 'Từ Láy', icon: Type },
   { id: 'puzzle', name: 'Bí Ẩn', icon: KeyRound },
+  { id: 'detective', name: 'Trọng Án', icon: Search },
 ]
 
 export default function Home({ onPlay }: HomeProps) {
