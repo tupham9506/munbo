@@ -161,7 +161,8 @@ const LAUNCH_ITEMS = ['🌙', '⭐', '🔥', '💧', '🌊', '🍃', '🌸', '�
 
 // Room 7
 const ELEMENT_SYMS = ['H₂', 'O₂', 'N₂', 'C', 'Fe', 'Na', 'Cl', 'S']
-const ELEMENT_NAMES = ['Hydro', 'Oxy', 'Nitơ', 'Carbon', 'Sắt', 'Natri', 'Clo', 'Lưu huỳnh']
+// Element names for future UI use
+// const ELEMENT_NAMES = ['Hydro', 'Oxy', 'Nitơ', 'Carbon', 'Sắt', 'Natri', 'Clo', 'Lưu huỳnh']
 const COMPOUND_RECIPES: { name: string; formula: string; elements: number[]; icon: string }[] = [
   { name: 'Nước', formula: 'H₂O', elements: [0, 1], icon: '💧' },
   { name: 'Muối', formula: 'NaCl', elements: [5, 6], icon: '🧂' },

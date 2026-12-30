@@ -1,10 +1,10 @@
 import { useState, useMemo } from 'react'
 import { RotateCcw, FlaskConical } from 'lucide-react'
 import type { AllPuzzleParams, Role } from '../types'
-import { CHEM_GRID_SIZE, CHEM_GRID_TOTAL } from '../types'
+import { CHEM_GRID_SIZE } from '../types'
 import { useLocalState, BTN, Panel, ClueBox, ProgressBar, SuccessBar } from './shared'
 import { HintButton } from './HintSystem'
-import { HologramFrame, CornerBrackets, DiagnosticRow, StatusIndicator, EnergyBar } from './effects'
+import { HologramFrame, CornerBrackets, StatusIndicator } from './effects'
 
 const ELEM_COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7', '#06b6d4', '#f97316', '#ec4899']
 const ELEM_SYMS = ['H₂', 'O₂', 'N₂', 'C', 'Fe', 'Na', 'Cl', 'S']

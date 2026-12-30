@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Button, Card, Group, Text, TextInput, ActionIcon, Stack } from '@mantine/core'
-import { Gamepad2, Type, Zap, KeyRound, Plus, Lock, User, ChevronLeft, Users } from 'lucide-react'
+import { Gamepad2, Type, Zap, KeyRound, Plus, Lock, User, ChevronLeft } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { createLobbyRoom, onLobbyRooms, type LobbyRoom } from '../services/puzzleFirebase'
 
