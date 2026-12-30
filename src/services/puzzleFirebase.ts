@@ -1,4 +1,4 @@
-import { ref, onValue, onChildAdded, update, push, runTransaction } from 'firebase/database'
+import { ref, onValue, onChildAdded, update, push, runTransaction, set } from 'firebase/database'
 import { db } from './firebase'
 
 export interface PuzzlePlayer {
@@ -72,4 +72,37 @@ export function onPuzzleChat(roomId: string, callback: (msg: ChatMessage) => voi
   })
   setTimeout(() => { initial = false }, 1000)
   return unsub
+}
+
+// ── Room lobby (shared room list) ──
+
+export interface LobbyRoom {
+  id: string
+  game: string
+  createdBy: string
+  createdAt: number
+  hasPassword: boolean
+  password?: string
+}
+
+export async function createLobbyRoom(game: string, roomId: string, playerName: string, password: string): Promise<void> {
+  const lobbyRef = ref(db, `lobby/${game}/${roomId}`)
+  await update(lobbyRef, {
+    id: roomId,
+    game,
+    createdBy: playerName,
+    createdAt: Date.now(),
+    hasPassword: !!password,
+    ...(password ? { password } : {}),
+  })
+  // Reset old game data so the room starts fresh
+  await set(ref(db, `puzzleRooms/${roomId}`), null)
+  await set(ref(db, `puzzleChat/${roomId}`), null)
+}
+
+export function onLobbyRooms(game: string, callback: (rooms: LobbyRoom[]) => void): () => void {
+  return onValue(ref(db, `lobby/${game}`), (snap) => {
+    const data = snap.val() as Record<string, LobbyRoom> | null
+    callback(data ? Object.values(data).sort((a, b) => b.createdAt - a.createdAt) : [])
+  })
 }

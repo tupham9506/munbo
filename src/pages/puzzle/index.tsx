@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActionIcon, Badge, Button, Group, Loader, Text, TextInput, Tooltip } from '@mantine/core'
-import { BookOpen, MessageCircle, Send } from 'lucide-react'
+import { BookOpen, LogOut, MessageCircle, Send } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   joinPuzzleRoom, onPuzzleRoom, startPuzzleGame, advanceRoom,
   updatePuzzleData, sendPuzzleChat, onPuzzleChat, type ChatMessage,
 } from '../../services/puzzleFirebase'
-import { generatePuzzles, getJournalEntries, isRoomSolved, ROOM_PUZZLES, type Role } from './types'
+import { generatePuzzles, getJournalEntries, isRoomSolved, type Role } from './types'
 import PhaserGame from '../../game/PhaserGame'
 import {
   StarmapPanel, FreqPanel,
@@ -15,21 +15,13 @@ import {
   CoordsPanel, DishPanel,
   CargoPanel, ColorPanel,
   LaunchPanel, IgnitionPanel,
+  ChemPanel, WirePanel,
+  GravityPanel, ClockPanel,
   SecretPopup,
 } from './panels'
 
-const ROOM_NAMES: Record<number, string> = {
-  1: 'Khoang Lái',
-  2: 'Khoang Sinh Tồn',
-  3: 'Khoang Máy',
-  4: 'Khoang Liên Lạc',
-  5: 'Khoang Hàng',
-  6: 'Khoang Thoát',
-}
 
-const ROOM_ICONS: Record<number, string> = { 1: '🚀', 2: '🫧', 3: '⚡', 4: '📡', 5: '📦', 6: '🚪' }
-
-export default function PuzzleGame({ roomId, playerName }: { roomId: string; playerName: string }) {
+export default function PuzzleGame({ roomId, playerName, onExit }: { roomId: string; playerName: string; onExit?: () => void }) {
   const [role, setRole] = useState<Role | null>(null)
   const [roomFull, setRoomFull] = useState(false)
   const [gameState, setGameState] = useState<Record<string, unknown> | null>(null)
@@ -96,7 +88,7 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
   )
 
   useEffect(() => {
-    if (currentRoom >= 1 && currentRoom <= 6 && !transitioning) {
+    if (currentRoom >= 1 && currentRoom <= 8 && !transitioning) {
       if (isRoomSolved(currentRoom, puzzles as Record<string, { solved?: boolean }>) && advancedRef.current < currentRoom) {
         advancedRef.current = currentRoom
         setActivePanel(null)
@@ -138,10 +130,19 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
   const minutes = Math.floor(elapsed / 60)
   const seconds = elapsed % 60
 
+  const exitBtn = onExit ? (
+    <div style={{ position: 'absolute', bottom: 16, left: 16, zIndex: 20 }} className="safe-bottom">
+      <ActionIcon variant="subtle" color="gray" size={40} radius="xl" onClick={onExit}>
+        <LogOut size={16} />
+      </ActionIcon>
+    </div>
+  ) : null
+
   // ── Loading ──
   if (role === null && !roomFull) {
     return (
-      <div className="puzzle-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh' }}>
+      <div className="puzzle-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', position: 'relative' }}>
+        {exitBtn}
         <div style={{ textAlign: 'center' }}>
           <Loader color="#00d4ff" type="dots" size="lg" />
           <Text c="#667788" mt="lg">Đang kết nối...</Text>
@@ -152,7 +153,8 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
 
   if (roomFull) {
     return (
-      <div className="puzzle-bg" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh' }}>
+      <div className="puzzle-bg" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', position: 'relative' }}>
+        {exitBtn}
         <Text c="#00d4ff" size="lg" fw={700}>Phòng đã đầy (2/2 người chơi)</Text>
       </div>
     )
@@ -161,7 +163,8 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
   // ── Waiting for 2nd player ──
   if (playerCount < 2 || currentRoom === 0) {
     return (
-      <div className="puzzle-bg" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', padding: 24 }}>
+      <div className="puzzle-bg" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', padding: 24, position: 'relative' }}>
+        {exitBtn}
         <div className="puzzle-fog" />
         <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: 'center', position: 'relative', zIndex: 2 }}>
           <Text size="3rem" mb="md">🛸</Text>
@@ -192,9 +195,10 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
   }
 
   // ── Victory ──
-  if (currentRoom === 7) {
+  if (currentRoom === 9) {
     return (
-      <div className="puzzle-bg" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', padding: 24 }}>
+      <div className="puzzle-bg" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', padding: 24, position: 'relative' }}>
+        {exitBtn}
         <div className="puzzle-fog" />
         <motion.div
           initial={{ opacity: 0, scale: 0.8 }}
@@ -219,9 +223,6 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
   }
 
   // ── Game ──
-  const totalPuzzles = Object.values(ROOM_PUZZLES).flat().length
-  const solvedCount = Object.values(solvedMap).filter(Boolean).length
-
   function renderPanel() {
     if (!activePanel || !role) return null
 
@@ -261,6 +262,14 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
         return <LaunchPanel role={role} params={params.room6.launch} state={puzzleState as never} onUpdate={onUpdate} onBack={onBack} />
       case 'r6_ignition':
         return <IgnitionPanel role={role} params={params.room6.ignition} state={puzzleState as never} onUpdate={onUpdate} onBack={onBack} />
+      case 'r7_chem':
+        return <ChemPanel role={role} params={params.room7.chem} state={puzzleState as never} onUpdate={onUpdate} onBack={onBack} />
+      case 'r7_wires':
+        return <WirePanel role={role} params={params.room7.wires} state={puzzleState as never} onUpdate={onUpdate} onBack={onBack} />
+      case 'r8_gravity':
+        return <GravityPanel role={role} params={params.room8.gravity} state={puzzleState as never} onUpdate={onUpdate} onBack={onBack} />
+      case 'r8_clocks':
+        return <ClockPanel role={role} params={params.room8.clocks} state={puzzleState as never} onUpdate={onUpdate} onBack={onBack} />
       default: return null
     }
   }
@@ -269,33 +278,7 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
     <div className="puzzle-bg" style={{ display: 'flex', flexDirection: 'column', height: '100dvh', position: 'relative' }}>
       <div className="puzzle-fog" />
 
-      {/* Header */}
-      <div style={{ padding: '12px 16px', borderBottom: '1px solid rgba(0,212,255,0.1)', flexShrink: 0, position: 'relative', zIndex: 10, backdropFilter: 'blur(20px)' }}>
-        <Group justify="space-between">
-          <Group gap={10}>
-            <Text size="xl">{ROOM_ICONS[currentRoom]}</Text>
-            <div>
-              <Text fw={700} size="sm" c="#00d4ff">Phòng {currentRoom}: {ROOM_NAMES[currentRoom]}</Text>
-              <Group gap={4} mt={2}>
-                {[1, 2, 3, 4, 5, 6].map(r => (
-                  <div key={r} style={{
-                    width: 7, height: 7, borderRadius: 4,
-                    background: r < currentRoom ? '#4ade80' : r === currentRoom ? '#00d4ff' : '#222',
-                    transition: 'background 0.3s',
-                  }} />
-                ))}
-                <Text size="xs" c="#445" ml={4}>{solvedCount}/{totalPuzzles}</Text>
-              </Group>
-            </div>
-          </Group>
-          <Group gap={8}>
-            <Badge variant="light" color="cyan" size="sm" style={{ fontFamily: 'monospace' }}>
-              {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
-            </Badge>
-            <Badge variant="light" color="gray" size="sm">{role}</Badge>
-          </Group>
-        </Group>
-      </div>
+      {/* No header — maximizes game space */}
 
       {/* Room transition overlay */}
       <AnimatePresence>
@@ -439,6 +422,13 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
 
         {/* Bar buttons */}
         <div style={{ display: 'flex', gap: 8, padding: '8px 16px', alignItems: 'center' }} className="safe-bottom">
+          {onExit && (
+            <Tooltip label="Thoát">
+              <ActionIcon variant="subtle" color="gray" size={40} radius="xl" onClick={onExit}>
+                <LogOut size={16} />
+              </ActionIcon>
+            </Tooltip>
+          )}
           <Tooltip label="Nhật ký phi hành">
             <ActionIcon
               variant={showJournal ? 'filled' : 'subtle'}
@@ -450,9 +440,7 @@ export default function PuzzleGame({ roomId, playerName }: { roomId: string; pla
               <BookOpen size={18} />
             </ActionIcon>
           </Tooltip>
-          <Text size="xs" c="#445" style={{ flex: 1, textAlign: 'center' }}>
-            {journalEntries.filter(e => e.visibleTo !== 'all').length > 0 && '🔑 Có dữ liệu riêng!'}
-          </Text>
+          <div style={{ flex: 1 }} />
           <Tooltip label="Chat">
             <div style={{ position: 'relative' }}>
               <ActionIcon

@@ -11,6 +11,7 @@ interface JoinRoomProps {
 export default function JoinRoom({ onJoin, onBack }: JoinRoomProps) {
   const [roomId, setRoomId] = useState('')
   const [playerName, setPlayerName] = useState(() => localStorage.getItem('player_name') || '')
+  const hasName = !!playerName.trim()
   const [mode, setMode] = useState<'create' | 'join' | null>(null)
 
   function handleJoin(e: React.FormEvent) {
@@ -126,14 +127,18 @@ export default function JoinRoom({ onJoin, onBack }: JoinRoomProps) {
 
                   <form onSubmit={handleJoin}>
                     <Stack gap="lg">
-                      <TextInput
-                        label="Tên của bạn"
-                        placeholder="Nhập tên..."
-                        value={playerName}
-                        onChange={e => setPlayerName(e.target.value)}
-                        size="md"
-                        autoFocus
-                      />
+                      {hasName ? (
+                        <Text size="sm" c="dimmed">Xin chào, <b style={{ color: 'var(--mantine-color-blue-5)' }}>{playerName}</b></Text>
+                      ) : (
+                        <TextInput
+                          label="Tên của bạn"
+                          placeholder="Nhập tên..."
+                          value={playerName}
+                          onChange={e => setPlayerName(e.target.value)}
+                          size="md"
+                          autoFocus
+                        />
+                      )}
 
                       <TextInput
                         label="Mã phòng"
@@ -141,6 +146,7 @@ export default function JoinRoom({ onJoin, onBack }: JoinRoomProps) {
                         value={roomId}
                         onChange={e => setRoomId(e.target.value)}
                         size="md"
+                        autoFocus={hasName}
                         styles={{ input: { fontFamily: 'monospace', fontWeight: 600, letterSpacing: 1 } }}
                       />
 

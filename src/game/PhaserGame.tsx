@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import Phaser from 'phaser'
-import { Room1Scene, Room2Scene, Room3Scene, Room4Scene, Room5Scene, Room6Scene, ROOM_OBJECTS, ROOM_SECRETS } from './scenes'
+import { PreloadScene, Room1Scene, Room2Scene, Room3Scene, Room4Scene, Room5Scene, Room6Scene, Room7Scene, Room8Scene, ROOM_OBJECTS, ROOM_SECRETS } from './scenes'
 
-const SCENE_MAP: Record<number, string> = { 1: 'Room1', 2: 'Room2', 3: 'Room3', 4: 'Room4', 5: 'Room5', 6: 'Room6' }
+const SCENE_MAP: Record<number, string> = { 1: 'Room1', 2: 'Room2', 3: 'Room3', 4: 'Room4', 5: 'Room5', 6: 'Room6', 7: 'Room7', 8: 'Room8' }
 
 interface Props {
   currentRoom: number
@@ -25,7 +25,8 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, foundSecrets, o
       parent: containerRef.current,
       backgroundColor: '#060810',
       scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.CENTER_HORIZONTALLY },
-      scene: [Room1Scene, Room2Scene, Room3Scene, Room4Scene, Room5Scene, Room6Scene],
+      scene: [PreloadScene, Room1Scene, Room2Scene, Room3Scene, Room4Scene, Room5Scene, Room6Scene, Room7Scene, Room8Scene],
+      render: { pixelArt: true },
       autoFocus: false,
       input: false,
     })
@@ -35,18 +36,25 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, foundSecrets, o
     game.events.once('ready', () => {
       if (game.canvas) game.canvas.style.pointerEvents = 'none'
     })
+    game.events.once('assetsReady', () => {
+      (game as unknown as Record<string, boolean>).__assetsReady = true
+    })
     return () => { game.destroy(true); gameRef.current = null }
   }, [])
 
   useEffect(() => {
     const game = gameRef.current
-    if (!game || currentRoom < 1 || currentRoom > 6) return
+    if (!game || currentRoom < 1 || currentRoom > 8) return
     if (roomRef.current === currentRoom) return
     roomRef.current = currentRoom
 
     const sceneKey = SCENE_MAP[currentRoom]
 
     const tryStart = () => {
+      if (!(game as unknown as Record<string, boolean>).__assetsReady) {
+        setTimeout(tryStart, 100)
+        return
+      }
       const scene = game.scene.getScene(sceneKey)
       if (scene) {
         for (const key of Object.values(SCENE_MAP)) {
@@ -86,25 +94,11 @@ export default function PhaserGame({ currentRoom, solvedPuzzles, foundSecrets, o
             cursor: 'pointer',
             touchAction: 'manipulation',
             WebkitTapHighlightColor: 'transparent',
-            background: solvedPuzzles[obj.id] ? 'rgba(74,222,128,0.08)' : 'rgba(0,212,255,0.06)',
+            background: 'transparent',
+            border: 'none',
             borderRadius: 16,
-            border: `1.5px solid ${solvedPuzzles[obj.id] ? 'rgba(74,222,128,0.2)' : 'rgba(0,212,255,0.12)'}`,
-            display: 'flex',
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-            paddingBottom: 4,
           }}
-        >
-          <span style={{
-            fontSize: 11,
-            color: solvedPuzzles[obj.id] ? '#4ade80' : '#00d4ff',
-            fontWeight: 600,
-            textShadow: '0 1px 3px rgba(0,0,0,0.8)',
-            pointerEvents: 'none',
-          }}>
-            {obj.label} {solvedPuzzles[obj.id] ? '✓' : ''}
-          </span>
-        </div>
+        />
       ))}
 
       {/* Secret spot buttons (smaller, subtle) */}
