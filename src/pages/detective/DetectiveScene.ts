@@ -1,276 +1,269 @@
 import Phaser from 'phaser'
 
-// A card pinned to the evidence board. World coordinates.
-export interface BoardCard {
-  id: string
-  x: number
-  y: number
-  w: number
-  h: number
-  title: string
-  subtitle?: string
-  kind: 'case' | 'clues' | 'grid' | 'cipher' | 'accuse' | 'suspect' | 'note'
-  done?: boolean
-  rot?: number
-}
+// ═══════════════════════════════════════════════════════════════════
+//  The detective's desk: photos pinned to dark wood, joined by string.
+//  Drag to move the camera. The React side only sends a BoardConfig;
+//  a new config redraws the cards and leaves the camera where it is.
+// ═══════════════════════════════════════════════════════════════════
 
-export interface BoardConfig {
-  cards: BoardCard[]
-  strings: [string, string][]   // red-string connections between card ids
-  worldW: number
-  worldH: number
-  title: string
-}
+export type CardState = 'open' | 'locked' | 'done'
+export interface BoardCard { id: string; title: string; note: string; img: string; tone: string; state: CardState; x: number; y: number; tilt: number }
+export interface BoardPerson { face: string; name: string; trust: 0 | 1 | 2 }
+export interface BoardConfig { wood: string; cards: BoardCard[]; people: BoardPerson[]; links: [string, string][] }
 
-const PALETTE = {
-  deskA: 0x15100c,
-  deskB: 0x0c0a08,
-  board: 0x2a2018,
-  boardEdge: 0x4a3826,
-  paper: 0xe8dcc0,
-  paperShade: 0xcdbf9e,
-  paperDark: 0x9f8f6e,
-  ink: 0x241c12,
-  crimson: 0xb33024,
-  brass: 0xcaa64a,
-  lamp: 0xffe6a8,
-  done: 0x3c7a4a,
-}
-
-// Draw a pinned paper card with slight rotation, shadow, pushpin.
-function drawCard(scene: Phaser.Scene, card: BoardCard): Phaser.GameObjects.Container {
-  const g = scene.add.graphics()
-  const { w, h } = card
-  const rot = card.rot ?? 0
-
-  // drop shadow
-  g.fillStyle(0x000000, 0.45)
-  g.fillRoundedRect(-w / 2 + 6, -h / 2 + 10, w, h, 6)
-
-  // paper body with a subtle vertical shade
-  g.fillStyle(PALETTE.paper, 1)
-  g.fillRoundedRect(-w / 2, -h / 2, w, h, 6)
-  g.fillStyle(PALETTE.paperShade, 0.5)
-  g.fillRoundedRect(-w / 2, h / 2 - h * 0.34, w, h * 0.34, 6)
-
-  // torn/aged edge tint
-  g.lineStyle(2, PALETTE.paperDark, 0.6)
-  g.strokeRoundedRect(-w / 2, -h / 2, w, h, 6)
-
-  // header rule
-  g.lineStyle(2, card.done ? PALETTE.done : PALETTE.crimson, 0.85)
-  g.beginPath()
-  g.moveTo(-w / 2 + 12, -h / 2 + 34)
-  g.lineTo(w / 2 - 12, -h / 2 + 34)
-  g.strokePath()
-
-  // coffee ring for flavor on some cards
-  if ((card.kind === 'note' || card.kind === 'case')) {
-    g.lineStyle(3, 0x6b4a24, 0.18)
-    g.strokeCircle(w / 2 - 26, h / 2 - 24, 16)
-  }
-
-  const title = scene.add.text(0, -card.h / 2 + 18, card.title, {
-    fontFamily: 'Georgia, "Times New Roman", serif',
-    fontSize: '17px',
-    color: '#241c12',
-    fontStyle: 'bold',
-    align: 'center',
-    wordWrap: { width: w - 24 },
-  }).setOrigin(0.5, 0.5)
-
-  const children: Phaser.GameObjects.GameObject[] = [g, title]
-
-  if (card.subtitle) {
-    const sub = scene.add.text(0, 6, card.subtitle, {
-      fontFamily: '"Courier New", monospace',
-      fontSize: '12px',
-      color: '#5a4b34',
-      align: 'center',
-      wordWrap: { width: w - 28 },
-      lineSpacing: 3,
-    }).setOrigin(0.5, 0.5)
-    children.push(sub)
-  }
-
-  // pushpin
-  const pin = scene.add.graphics()
-  pin.fillStyle(0x000000, 0.3)
-  pin.fillCircle(2, -card.h / 2 + 4, 8)
-  pin.fillStyle(card.done ? PALETTE.done : PALETTE.crimson, 1)
-  pin.fillCircle(0, -card.h / 2 + 2, 7)
-  pin.fillStyle(0xffffff, 0.5)
-  pin.fillCircle(-2, -card.h / 2, 2.5)
-  children.push(pin)
-
-  // "done" stamp
-  if (card.done) {
-    const stamp = scene.add.text(0, card.h / 2 - 20, '✓ XONG', {
-      fontFamily: '"Courier New", monospace',
-      fontSize: '13px',
-      color: '#2f6b3c',
-      fontStyle: 'bold',
-    }).setOrigin(0.5, 0.5)
-    children.push(stamp)
-  }
-
-  const container = scene.add.container(card.x, card.y, children)
-  container.setSize(w, h)
-  container.setRotation(rot)
-  container.setData('card', card)
-  return container
-}
+export const WORLD = { w: 1080, h: 1290 }
+const CARD = { w: 300, h: 262 }
+const SERIF = 'Georgia, "Noto Serif", serif'
+const SANS = '"Avenir Next", "Segoe UI", Roboto, Arial, sans-serif'
+const hex = (s: string) => Phaser.Display.Color.HexStringToColor(s).color
 
 export class DetectiveScene extends Phaser.Scene {
-  private cfg!: BoardConfig
-  private dragging = false
-  private moved = 0
-  private lastX = 0
-  private lastY = 0
-  private onTap?: (id: string) => void
-  private cardObjs: Phaser.GameObjects.Container[] = []
+  private config: BoardConfig | null = null
+  private drawn = ''
+  private layer!: Phaser.GameObjects.Container
+  private known = new Map<string, CardState>()
+  private ready = false
+  private dpr = 1
+  private onTap: (id: string) => void = () => {}
+  private drag: { x: number; y: number; sx: number; sy: number; moved: boolean } | null = null
+  private speed = { x: 0, y: 0 }
 
-  constructor() {
-    super('Detective')
-  }
+  constructor() { super('Detective') }
 
-  init() {
-    this.cfg = (this.game.registry.get('boardConfig') as BoardConfig) || {
-      cards: [], strings: [], worldW: 1600, worldH: 1000, title: '',
-    }
-    this.onTap = this.game.registry.get('onTap') as ((id: string) => void) | undefined
+  init(data: { onTap: (id: string) => void; dpr: number }) {
+    this.onTap = data.onTap
+    this.dpr = data.dpr
   }
 
   create() {
-    const { worldW, worldH } = this.cfg
-    this.cameras.main.setBounds(0, 0, worldW, worldH)
-    this.drawDesk(worldW, worldH)
-    this.drawStrings()
-    this.renderCards()
-    this.drawLampVignette()
-    this.setupInput()
-
-    // start roughly centered on the case file
-    const caseCard = this.cfg.cards.find(c => c.kind === 'case')
-    if (caseCard) this.cameras.main.centerOn(caseCard.x, caseCard.y)
-    else this.cameras.main.centerOn(worldW / 2, worldH / 2)
-  }
-
-  private drawDesk(worldW: number, worldH: number) {
-    const g = this.add.graphics()
-    // dark desk base
-    g.fillStyle(PALETTE.deskB, 1)
-    g.fillRect(-200, -200, worldW + 400, worldH + 400)
-    // wood planks
-    for (let y = -200; y < worldH + 200; y += 90) {
-      g.fillStyle(y % 180 === 0 ? PALETTE.deskA : PALETTE.deskB, 1)
-      g.fillRect(-200, y, worldW + 400, 90)
-      g.lineStyle(1, 0x000000, 0.3)
-      g.beginPath(); g.moveTo(-200, y); g.lineTo(worldW + 200, y); g.strokePath()
-    }
-    // cork evidence board in the middle
-    const bx = 40, by = 40, bw = worldW - 80, bh = worldH - 80
-    g.fillStyle(0x000000, 0.4); g.fillRoundedRect(bx + 8, by + 12, bw, bh, 14)
-    g.fillStyle(PALETTE.board, 1); g.fillRoundedRect(bx, by, bw, bh, 14)
-    // cork speckle
-    for (let i = 0; i < 400; i++) {
-      const rx = bx + Math.random() * bw
-      const ry = by + Math.random() * bh
-      g.fillStyle(Math.random() > 0.5 ? 0x3a2c1e : 0x1f170f, 0.4)
-      g.fillCircle(rx, ry, Math.random() * 2 + 0.5)
-    }
-    g.lineStyle(10, PALETTE.boardEdge, 1); g.strokeRoundedRect(bx, by, bw, bh, 14)
-
-    // board title banner
-    this.add.text(worldW / 2, by + 36, this.cfg.title, {
-      fontFamily: 'Georgia, serif',
-      fontSize: '34px',
-      color: '#e8dcc0',
-      fontStyle: 'bold',
-    }).setOrigin(0.5, 0.5).setAlpha(0.9)
-  }
-
-  private drawStrings() {
-    const byId = new Map(this.cfg.cards.map(c => [c.id, c]))
-    const g = this.add.graphics()
-    for (const [a, b] of this.cfg.strings) {
-      const ca = byId.get(a), cb = byId.get(b)
-      if (!ca || !cb) continue
-      // slight sag using a quadratic midpoint
-      const mx = (ca.x + cb.x) / 2
-      const my = (ca.y + cb.y) / 2 + 22
-      g.lineStyle(2.5, PALETTE.crimson, 0.55)
-      g.beginPath()
-      g.moveTo(ca.x, ca.y)
-      const steps = 16
-      for (let i = 1; i <= steps; i++) {
-        const t = i / steps
-        const x = (1 - t) * (1 - t) * ca.x + 2 * (1 - t) * t * mx + t * t * cb.x
-        const y = (1 - t) * (1 - t) * ca.y + 2 * (1 - t) * t * my + t * t * cb.y
-        g.lineTo(x, y)
-      }
-      g.strokePath()
-    }
-  }
-
-  private renderCards() {
-    this.cardObjs = this.cfg.cards.map(c => drawCard(this, c))
-  }
-
-  private drawLampVignette() {
+    this.layer = this.add.container(0, 0)
     const cam = this.cameras.main
-    const w = cam.width, h = cam.height
-    const v = this.add.graphics().setScrollFactor(0).setDepth(1000)
-    // warm lamp glow top area
-    v.fillStyle(PALETTE.lamp, 0.06); v.fillCircle(w * 0.5, h * 0.1, Math.max(w, h) * 0.7)
-    // vignette corners
-    v.fillStyle(0x000000, 0.0)
-    const steps = 6
-    for (let i = 0; i < steps; i++) {
-      const a = 0.05 + i * 0.03
-      const inset = i * 18
-      v.lineStyle(36, 0x000000, a)
-      v.strokeRect(-18 + inset, -18 + inset, w + 36 - inset * 2, h + 36 - inset * 2)
-    }
-    this.scale.on('resize', () => { /* vignette fixed; recalculated on reboot */ })
-  }
+    this.fit()
+    cam.setScroll(this.limits().minX, this.limits().minY)
+    this.clampCamera()
+    this.scale.on('resize', this.fit, this)
 
-  private setupInput() {
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      this.dragging = true
-      this.moved = 0
-      this.lastX = p.x
-      this.lastY = p.y
+      this.speed = { x: 0, y: 0 }
+      this.drag = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY, moved: false }
     })
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
-      if (!this.dragging) return
-      const dx = p.x - this.lastX
-      const dy = p.y - this.lastY
-      this.moved += Math.abs(dx) + Math.abs(dy)
-      this.cameras.main.scrollX -= dx
-      this.cameras.main.scrollY -= dy
-      this.lastX = p.x
-      this.lastY = p.y
+      const d = this.drag
+      if (!d || !p.isDown) return
+      if (Math.hypot(p.x - d.x, p.y - d.y) > 9 * this.dpr) d.moved = true
+      if (!d.moved) return
+      const x = d.sx - (p.x - d.x) / cam.zoom, y = d.sy - (p.y - d.y) / cam.zoom
+      this.speed = { x: x - cam.scrollX, y: y - cam.scrollY }
+      cam.setScroll(x, y)
+      this.clampCamera()
     })
-    this.input.on('pointerup', (p: Phaser.Input.Pointer) => {
-      const wasTap = this.dragging && this.moved < 12
-      this.dragging = false
-      if (!wasTap) return
-      const world = this.cameras.main.getWorldPoint(p.x, p.y)
-      // hit-test topmost card
-      for (let i = this.cardObjs.length - 1; i >= 0; i--) {
-        const obj = this.cardObjs[i]
-        const card = obj.getData('card') as BoardCard
-        if (Math.abs(world.x - card.x) <= card.w / 2 && Math.abs(world.y - card.y) <= card.h / 2) {
-          this.flash(obj)
-          this.onTap?.(card.id)
-          return
-        }
-      }
+    const stop = () => { if (this.drag && !this.drag.moved) this.speed = { x: 0, y: 0 }; this.time.delayedCall(0, () => { this.drag = null }) }
+    this.input.on('pointerup', stop)
+    this.input.on('pointerupoutside', stop)
+    this.input.on('wheel', (_p: unknown, _o: unknown, dx: number, dy: number) => {
+      cam.setScroll(cam.scrollX + (dx * this.dpr) / cam.zoom, cam.scrollY + (dy * this.dpr) / cam.zoom)
+      this.clampCamera()
+    })
+    this.ready = true
+    if (this.config) this.setConfig(this.config)
+  }
+
+  update(_t: number, dt: number) {
+    if (this.drag || Math.hypot(this.speed.x, this.speed.y) < 0.2) return
+    const cam = this.cameras.main, f = dt / 16.7
+    cam.setScroll(cam.scrollX + this.speed.x * f, cam.scrollY + this.speed.y * f)
+    this.speed.x *= 0.92 ** f
+    this.speed.y *= 0.92 ** f
+    this.clampCamera()
+  }
+
+  // ── Camera ───────────────────────────────────────────────────────
+
+  private fit() {
+    const cam = this.cameras.main
+    const css = this.scale.width / this.dpr
+    cam.setZoom(Math.min(1.05, Math.max(0.55, css / WORLD.w)) * this.dpr)
+    this.clampCamera()
+  }
+
+  /** Scroll range that keeps the desk on screen and clear of the two bars. */
+  private limits() {
+    const cam = this.cameras.main
+    const vw = cam.width / cam.zoom, vh = cam.height / cam.zoom
+    // scroll is measured from the middle of the view, whatever the zoom
+    const ox = (cam.width - vw) / 2, oy = (cam.height - vh) / 2
+    const top = (62 * this.dpr) / cam.zoom, bottom = (92 * this.dpr) / cam.zoom
+    const range = (lo: number, hi: number) => (lo <= hi ? [lo, hi] : [(lo + hi) / 2, (lo + hi) / 2])
+    const [x0, x1] = range(0, WORLD.w - vw), [y0, y1] = range(-top, WORLD.h - vh + bottom)
+    return { minX: x0 - ox, maxX: x1 - ox, minY: y0 - oy, maxY: y1 - oy }
+  }
+
+  private clampCamera() {
+    const cam = this.cameras.main, l = this.limits()
+    cam.setScroll(Phaser.Math.Clamp(cam.scrollX, l.minX, l.maxX), Phaser.Math.Clamp(cam.scrollY, l.minY, l.maxY))
+  }
+
+  // ── Drawing ──────────────────────────────────────────────────────
+
+  setConfig(config: BoardConfig) {
+    this.config = config
+    if (!this.ready) return
+    const missing = [config.wood, ...config.cards.map(c => c.img), ...config.people.map(p => p.face)].filter(u => !this.textures.exists(u))
+    if (missing.length) {
+      for (const url of new Set(missing)) this.load.image(url, url)
+      this.load.once('complete', () => { if (this.config) this.draw(this.config) })
+      this.load.start()
+    }
+    this.draw(config)
+  }
+
+  private draw(config: BoardConfig) {
+    const urls = [config.wood, ...config.cards.map(c => c.img), ...config.people.map(p => p.face)]
+    const signature = JSON.stringify([config, urls.map(u => this.textures.exists(u))])
+    if (signature === this.drawn) return
+    this.drawn = signature
+    this.layer.removeAll(true)
+
+    if (this.textures.exists(config.wood)) {
+      this.layer.add(this.add.tileSprite(WORLD.w / 2, WORLD.h / 2, 5000, 4000, config.wood).setTint(0xb9a48c))
+    }
+    this.layer.add(this.lampLight())
+    this.drawStrings(config)
+    config.cards.forEach(c => this.layer.add(this.card(c)))
+    const step = Math.min(176, (WORLD.w - 40) / config.people.length)
+    config.people.forEach((p, i) => {
+      this.layer.add(this.person(p, WORLD.w / 2 + (i - (config.people.length - 1) / 2) * step, 1142, [-3, 2, -1.5, 3, -2, 1.5][i % 6], step - 14))
     })
   }
 
-  private flash(obj: Phaser.GameObjects.Container) {
-    this.tweens.add({ targets: obj, scaleX: 1.04, scaleY: 1.04, duration: 90, yoyo: true, ease: 'Quad.easeOut' })
+  private lampLight() {
+    if (!this.textures.exists('lamp')) {
+      const t = this.textures.createCanvas('lamp', 512, 512)!
+      const g = t.context.createRadialGradient(256, 256, 20, 256, 256, 256)
+      g.addColorStop(0, 'rgba(255,214,140,.55)')
+      g.addColorStop(0.55, 'rgba(255,190,110,.16)')
+      g.addColorStop(1, 'rgba(255,180,90,0)')
+      t.context.fillStyle = g
+      t.context.fillRect(0, 0, 512, 512)
+      t.refresh()
+    }
+    return this.add.image(WORLD.w / 2, 430, 'lamp').setDisplaySize(1900, 1700)
+  }
+
+  private drawStrings(config: BoardConfig) {
+    const g = this.add.graphics()
+    const at = new Map(config.cards.map(c => [c.id, c]))
+    for (const [from, to] of config.links) {
+      const a = at.get(from), b = at.get(to)
+      if (!a || !b) continue
+      const lit = b.state !== 'locked'
+      const ay = a.y - CARD.h / 2 + 8, by = b.y - CARD.h / 2 + 8
+      const curve = new Phaser.Curves.QuadraticBezier(
+        new Phaser.Math.Vector2(a.x, ay),
+        new Phaser.Math.Vector2((a.x + b.x) / 2, Math.max(ay, by) + 34),
+        new Phaser.Math.Vector2(b.x, by),
+      )
+      g.lineStyle(5, 0x000000, 0.3)
+      curve.getPoints(24).forEach((p, i, all) => { if (i) g.lineBetween(all[i - 1].x + 3, all[i - 1].y + 6, p.x + 3, p.y + 6) })
+      g.lineStyle(4, lit ? 0xd0392b : 0x7d6a55, 1)
+      curve.draw(g, 24)
+    }
+    this.layer.add(g)
+  }
+
+  private text(x: number, y: number, s: string, size: number, color: string, font: string, bold = false, wrap = CARD.w - 24) {
+    return this.add.text(x, y, s, { fontFamily: font, fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center', wordWrap: { width: wrap } })
+      .setOrigin(0.5, 0).setResolution(Math.min(3, this.dpr * 1.25))
+  }
+
+  private picture(url: string, w: number, h: number, cover: boolean) {
+    const img = this.add.image(0, 0, url)
+    const sx = w / img.width, sy = h / img.height
+    if (!cover) return img.setScale(Math.min(sx, sy))
+    const s = Math.max(sx, sy), cw = w / s, ch = h / s
+    // portraits: keep the face, cut from the bottom
+    const cx = (img.width - cw) / 2, cy = (img.height - ch) * 0.2
+    return img.setScale(s).setCrop(cx, cy, cw, ch).setOrigin((cx + cw / 2) / img.width, (cy + ch / 2) / img.height)
+  }
+
+  private pin(y: number, color: number) {
+    const g = this.add.graphics()
+    g.fillStyle(0x000000, 0.35).fillCircle(4, y + 6, 10)
+    g.fillStyle(color, 1).fillCircle(0, y, 10)
+    g.fillStyle(0xffffff, 0.6).fillCircle(-3, y - 3, 3)
+    return g
+  }
+
+  private card(c: BoardCard) {
+    const { w, h } = CARD
+    const box = this.add.container(c.x, c.y).setAngle(c.tilt)
+    const locked = c.state === 'locked'
+    const g = this.add.graphics()
+    g.fillStyle(0x000000, 0.38).fillRoundedRect(-w / 2 + 7, -h / 2 + 11, w, h, 6)
+    g.fillStyle(locked ? 0xb5a78c : 0xf6ecd3, 1).fillRoundedRect(-w / 2, -h / 2, w, h, 6)
+    g.fillStyle(locked ? 0x6d6252 : hex(c.tone), 1).fillRect(-w / 2 + 11, -h / 2 + 11, w - 22, 146)
+    box.add(g)
+    if (this.textures.exists(c.img)) {
+      const img = this.picture(c.img, w - 60, 128, false).setPosition(0, -h / 2 + 84)
+      if (locked) img.setTint(0x55503f).setAlpha(0.75)
+      box.add(img)
+    }
+    box.add(this.text(0, -h / 2 + 163, c.title, 28, locked ? '#5b5140' : '#2a2017', SERIF, true))
+    box.add(this.text(0, -h / 2 + 200, c.note, 21, locked ? '#5b5140' : '#5f4d36', SANS))
+    if (locked) box.add(this.padlock(-h / 2 + 84))
+    if (c.state === 'done') box.add(this.stamp(w / 2 - 44, -h / 2 + 40))
+    box.add(this.pin(-h / 2 + 4, locked ? 0x8a7a63 : 0xd0392b))
+
+    box.setSize(w, h).setInteractive({ useHandCursor: true })
+    box.on('pointerover', () => { if (!locked) this.tweens.add({ targets: box, scale: 1.035, duration: 120 }) })
+    box.on('pointerout', () => this.tweens.add({ targets: box, scale: 1, duration: 120 }))
+    box.on('pointerup', () => { if (this.drag && !this.drag.moved) this.onTap(c.id) })
+
+    // a card that has just been unlocked jumps into view
+    const before = this.known.get(c.id)
+    this.known.set(c.id, c.state)
+    if (before === 'locked' && !locked) {
+      this.tweens.add({ targets: box, scale: { from: 1.22, to: 1 }, duration: 650, ease: 'Bounce.easeOut' })
+    }
+    return box
+  }
+
+  private padlock(y: number) {
+    const g = this.add.graphics()
+    g.lineStyle(8, 0xe9d9a8, 1).beginPath().arc(0, y - 8, 17, Math.PI, 0).strokePath()
+    g.lineBetween(-17, y - 8, -17, y + 6).lineBetween(17, y - 8, 17, y + 6)
+    g.fillStyle(0xd3a548, 1).fillRoundedRect(-28, y + 2, 56, 42, 7)
+    g.fillStyle(0x3a2b1e, 1).fillCircle(0, y + 19, 6).fillRect(-2.5, y + 20, 5, 14)
+    return g
+  }
+
+  private stamp(x: number, y: number) {
+    const g = this.add.graphics({ x, y })
+    g.fillStyle(0x2f7d55, 1).fillCircle(0, 0, 21)
+    g.lineStyle(5, 0xffffff, 1).beginPath().moveTo(-9, 1).lineTo(-2, 8).lineTo(10, -7).strokePath()
+    return g
+  }
+
+  private person(p: BoardPerson, x: number, y: number, tilt: number, w: number) {
+    const h = w * 1.32
+    const box = this.add.container(x, y).setAngle(tilt)
+    const g = this.add.graphics()
+    g.fillStyle(0x000000, 0.38).fillRect(-w / 2 + 5, -h / 2 + 8, w, h)
+    g.fillStyle(0xfbf5e6, 1).fillRect(-w / 2, -h / 2, w, h)
+    box.add(g)
+    const ph = h - 56
+    if (this.textures.exists(p.face)) box.add(this.picture(p.face, w - 14, ph - 7, true).setPosition(0, -h / 2 + 7 + (ph - 7) / 2))
+    const name = this.text(0, h / 2 - 48, p.name, 17, '#2a2017', SERIF, true, w - 8)
+    box.add(name)
+    if (p.trust) {
+      const color = p.trust === 1 ? 0x2f7d55 : 0xb3352a
+      const tag = this.add.graphics()
+      tag.fillStyle(color, 1).fillRect(-w / 2 + 7, -h / 2 + ph - 24, w - 14, 24)
+      box.add([tag, this.text(0, -h / 2 + ph - 23, p.trust === 1 ? 'Nói thật' : 'Nói dối', 16, '#ffffff', SANS, true)])
+    }
+    box.add(this.pin(-h / 2 + 3, 0x2f6db0))
+    box.setSize(w, h).setInteractive({ useHandCursor: true })
+    box.on('pointerup', () => { if (this.drag && !this.drag.moved) this.onTap('people') })
+    return box
   }
 }

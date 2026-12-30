@@ -2,57 +2,39 @@ import { useEffect, useRef } from 'react'
 import Phaser from 'phaser'
 import { DetectiveScene, type BoardConfig } from './DetectiveScene'
 
-interface Props {
-  config: BoardConfig
-  onTap: (id: string) => void
-  paused?: boolean
-}
+/** Hosts the Phaser desk. Sharp on phones: the canvas uses real device pixels. */
+export default function PhaserBoard({ config, onTap, paused }: { config: BoardConfig; onTap: (id: string) => void; paused: boolean }) {
+  const host = useRef<HTMLDivElement>(null)
+  const scene = useRef<DetectiveScene | null>(null)
+  const game = useRef<Phaser.Game | null>(null)
+  const tap = useRef(onTap)
+  const latest = useRef(config)
+  useEffect(() => { tap.current = onTap; latest.current = config })
 
-export default function PhaserBoard({ config, onTap, paused }: Props) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const gameRef = useRef<Phaser.Game | null>(null)
-  const onTapRef = useRef(onTap)
-  onTapRef.current = onTap
-
-  // Mount once.
   useEffect(() => {
-    if (!containerRef.current) return
-    const game = new Phaser.Game({
+    const el = host.current!
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
+    const s = new DetectiveScene()
+    const g = new Phaser.Game({
       type: Phaser.AUTO,
-      parent: containerRef.current,
-      backgroundColor: '#0c0a08',
-      scale: { mode: Phaser.Scale.RESIZE, autoCenter: Phaser.Scale.NO_CENTER },
-      scene: [DetectiveScene],
-      autoFocus: false,
-      input: { activePointers: 1 },
+      parent: el,
+      backgroundColor: '#17110c',
+      banner: false,
+      audio: { noAudio: true },
+      scale: { mode: Phaser.Scale.NONE, width: Math.max(1, el.clientWidth) * dpr, height: Math.max(1, el.clientHeight) * dpr, zoom: 1 / dpr },
     })
-    game.registry.set('boardConfig', config)
-    game.registry.set('onTap', (id: string) => onTapRef.current(id))
-    gameRef.current = game
-    return () => { game.destroy(true); gameRef.current = null }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    g.scene.add('Detective', s, true, { onTap: (id: string) => tap.current(id), dpr })
+    s.setConfig(latest.current)
+    scene.current = s
+    game.current = g
+    const size = new ResizeObserver(() => { if (el.clientWidth && el.clientHeight) g.scale.resize(el.clientWidth * dpr, el.clientHeight * dpr) })
+    size.observe(el)
+    return () => { size.disconnect(); scene.current = null; game.current = null; g.destroy(true) }
   }, [])
 
-  // Re-render the scene when the board config changes (e.g. a card marked done).
-  useEffect(() => {
-    const game = gameRef.current
-    if (!game) return
-    game.registry.set('boardConfig', config)
-    const restart = () => {
-      const scene = game.scene.getScene('Detective')
-      if (scene) scene.scene.restart()
-      else setTimeout(restart, 80)
-    }
-    if (game.isBooted) restart()
-    else game.events.once('ready', restart)
-  }, [config])
+  useEffect(() => { scene.current?.setConfig(config) }, [config])
+  // nothing on the desk may react while a panel covers it
+  useEffect(() => { if (game.current?.input) game.current.input.enabled = !paused }, [paused])
 
-  // Pause/resume input when an overlay is open.
-  useEffect(() => {
-    const game = gameRef.current
-    if (!game) return
-    if (game.canvas) game.canvas.style.pointerEvents = paused ? 'none' : 'auto'
-  }, [paused])
-
-  return <div ref={containerRef} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }} />
+  return <div ref={host} style={{ position: 'absolute', inset: 0, touchAction: 'none' }} aria-hidden="true" />
 }

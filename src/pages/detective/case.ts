@@ -1,501 +1,385 @@
 // ═══════════════════════════════════════════════════════════════════
-//  HỒ SƠ VỤ ÁN — Detective noir co-op deduction engine
-//
-//  This is the logic CORE. It is deliberately UI-free and fully
-//  deterministic so it can be verified by tests:
-//   • a generated case always has a valid unique solution
-//   • the generated clue set is MINIMAL (removing any clue breaks
-//     uniqueness) → "no redundant data"
-//   • every clue is TRUE under the solution → "no logic errors"
-//
-//  A case is a logic grid: N suspects, each with a unique Location,
-//  Time and Motive. The crime happened at a known location; the
-//  culprit is whoever the solved grid places there. One essential
-//  clue is delivered encoded (the cipher stage); clues are split
-//  between the two detectives (co-op).
+//  Case generation. Guarantees, all checked in case.test.ts:
+//   • everything found together fits exactly ONE killer and ONE grid
+//   • every clue, every statement and the cipher is NEEDED: take any one
+//     away and the case can no longer be solved (no filler)
+//   • neither detective can solve the case from their own half
 // ═══════════════════════════════════════════════════════════════════
+import { CHAPTERS, DEFAULT_TIMES, type Chapter, type IconKey, type PlaceInfo, type SuspectInfo } from './content'
+import { makeCipher, makeSafe, type CipherPuzzle, type SafeHint, type SafePuzzle } from './minigames'
+import { makeRng, type Rng } from './rng'
+import {
+  CATEGORIES, cellPossible, claimHolds, clueHolds, isSolved, solveCase, withStepLimit,
+  type Atom, type AttrRef, type Category, type Claim, type Clue, type Evidence, type Solution, type Statement,
+} from './solver'
 
-export type Seeded = ReturnType<typeof makeRng>
+export type DetRole = 'A' | 'B'
+export type Difficulty = 'easy' | 'medium' | 'hard'
 
-export function hashSeed(s: string): number {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i)
-    h = Math.imul(h, 16777619)
-  }
-  return (h >>> 0) || 1
+/** Suspects per chapter. */
+export const CAMPAIGN_SIZES: Record<Difficulty, number[]> = {
+  easy: [4, 4, 4, 5, 5],
+  medium: [4, 5, 5, 5, 6],
+  hard: [5, 5, 6, 6, 6],
 }
 
-export function makeRng(seed: number) {
-  let s = seed >>> 0 || 1
-  const next = () => {
-    // mulberry32
-    s |= 0
-    s = (s + 0x6d2b79f5) | 0
-    let t = Math.imul(s ^ (s >>> 15), 1 | s)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-  return {
-    next,
-    int(min: number, max: number) {
-      return min + Math.floor(next() * (max - min + 1))
-    },
-    pick<T>(arr: readonly T[]): T {
-      return arr[Math.floor(next() * arr.length)]
-    },
-    shuffle<T>(arr: readonly T[]): T[] {
-      const a = [...arr]
-      for (let i = a.length - 1; i > 0; i--) {
-        const j = Math.floor(next() * (i + 1))
-        ;[a[i], a[j]] = [a[j], a[i]]
-      }
-      return a
-    },
-  }
+/** minClaims: how many statements must survive as needed, so the interrogation carries the case. */
+export interface Tuning { claimsEach: number; minClaims: number; keyLength: number; safeLength: number; prints: number; safeClues: number }
+export function tuningFor(n: number): Tuning {
+  if (n <= 4) return { claimsEach: 2, minClaims: 4, keyLength: 1, safeLength: 3, prints: 6, safeClues: 1 }
+  if (n === 5) return { claimsEach: 3, minClaims: 6, keyLength: 2, safeLength: 3, prints: 8, safeClues: 2 }
+  return { claimsEach: 3, minClaims: 8, keyLength: 3, safeLength: 4, prints: 9, safeClues: 2 }
 }
 
-// ── Categories ────────────────────────────────────────────────────
+/** A value shown with a photo (img), a room view (pano) or an icon. */
+export interface NamedValue { name: string; img?: string; pano?: string; icon?: IconKey }
 
-// The non-anchor categories that make up the logic grid. The anchor
-// is always the suspect. "time" is ordered (supports before/after).
-export type Category = 'location' | 'time' | 'motive'
-export const CATEGORIES: Category[] = ['location', 'time', 'motive']
-export const ORDERED: Record<Category, boolean> = { location: false, time: true, motive: false }
-
-// A solution maps, for each suspect index, the value index they hold
-// in each category. Each category array is a permutation of 0..N-1.
-export interface Solution {
-  location: number[]
-  time: number[]
-  motive: number[]
-}
-
-// A partial assignment used by the solver for pruning.
-export type PartialSolution = Partial<Record<Category, number[]>>
-
-// ── Clues ───────────────────────────────────────────────────────────
-
-export type Clue =
-  // suspect S holds value V in category C
-  | { kind: 'pos'; suspect: number; cat: Category; val: number }
-  // suspect S does NOT hold value V in category C
-  | { kind: 'neg'; suspect: number; cat: Category; val: number }
-  // the suspect with (c1,v1) is the SAME suspect as the one with (c2,v2)
-  | { kind: 'same'; c1: Category; v1: number; c2: Category; v2: number }
-  // the suspect with (c1,v1) is a DIFFERENT suspect than the one with (c2,v2)
-  | { kind: 'diff'; c1: Category; v1: number; c2: Category; v2: number }
-  // the suspect with (c1,v1) is EARLIER in time than the one with (c2,v2)
-  | { kind: 'order'; c1: Category; v1: number; c2: Category; v2: number }
-
-// suspect index holding value `val` in category `cat`, or -1 if unknown
-function who(a: PartialSolution, cat: Category, val: number): number {
-  const arr = a[cat]
-  if (!arr) return -1
-  const idx = arr.indexOf(val)
-  return idx
-}
-
-export type EvalResult = 'pass' | 'fail' | 'unknown'
-
-// Evaluate a clue against a (possibly partial) assignment.
-export function evalClue(c: Clue, a: PartialSolution): EvalResult {
-  switch (c.kind) {
-    case 'pos': {
-      const arr = a[c.cat]
-      if (!arr) return 'unknown'
-      return arr[c.suspect] === c.val ? 'pass' : 'fail'
-    }
-    case 'neg': {
-      const arr = a[c.cat]
-      if (!arr) return 'unknown'
-      return arr[c.suspect] !== c.val ? 'pass' : 'fail'
-    }
-    case 'same': {
-      const s1 = who(a, c.c1, c.v1)
-      const s2 = who(a, c.c2, c.v2)
-      if (s1 < 0 || s2 < 0) return 'unknown'
-      return s1 === s2 ? 'pass' : 'fail'
-    }
-    case 'diff': {
-      const s1 = who(a, c.c1, c.v1)
-      const s2 = who(a, c.c2, c.v2)
-      if (s1 < 0 || s2 < 0) return 'unknown'
-      return s1 !== s2 ? 'pass' : 'fail'
-    }
-    case 'order': {
-      const s1 = who(a, c.c1, c.v1)
-      const s2 = who(a, c.c2, c.v2)
-      const tarr = a.time
-      if (s1 < 0 || s2 < 0 || !tarr) return 'unknown'
-      return tarr[s1] < tarr[s2] ? 'pass' : 'fail'
-    }
-  }
-}
-
-function clueTrue(c: Clue, sol: Solution): boolean {
-  return evalClue(c, sol) === 'pass'
-}
-
-// ── Solver ─────────────────────────────────────────────────────────
-
-// Which categories a clue constrains (used for pruning order).
-function clueCats(c: Clue): Category[] {
-  if (c.kind === 'pos' || c.kind === 'neg') return [c.cat]
-  if (c.kind === 'order') return [c.c1, c.c2, 'time']
-  return [c.c1, c.c2]
-}
-
-function permutations(n: number): number[][] {
-  const out: number[][] = []
-  const used = new Array(n).fill(false)
-  const cur: number[] = []
-  const rec = () => {
-    if (cur.length === n) { out.push([...cur]); return }
-    for (let v = 0; v < n; v++) {
-      if (used[v]) continue
-      used[v] = true; cur.push(v)
-      rec()
-      cur.pop(); used[v] = false
-    }
-  }
-  rec()
-  return out
-}
-
-// Count solutions consistent with the clues. Stops early once `cap`
-// solutions are found (default 2 — enough to detect non-uniqueness).
-export function countSolutions(n: number, clues: Clue[], cap = 2): number {
-  const perms = permutations(n)
-  // Pre-bucket clues by the latest category assigned in our fixed
-  // order [location, time, motive] so we can prune as early as possible.
-  const order: Category[] = ['location', 'time', 'motive']
-  const rank: Record<Category, number> = { location: 0, time: 1, motive: 2 }
-  const byLevel: Clue[][] = [[], [], []]
-  for (const c of clues) {
-    const lvl = Math.max(...clueCats(c).map(cat => rank[cat]))
-    byLevel[lvl].push(c)
-  }
-
-  let found = 0
-  const assign: PartialSolution = {}
-
-  const checkLevel = (lvl: number): boolean => {
-    for (const c of byLevel[lvl]) {
-      if (evalClue(c, assign) === 'fail') return false
-    }
-    return true
-  }
-
-  const rec = (lvl: number): void => {
-    if (found >= cap) return
-    if (lvl === order.length) { found++; return }
-    const cat = order[lvl]
-    for (const p of perms) {
-      assign[cat] = p
-      if (checkLevel(lvl)) rec(lvl + 1)
-      if (found >= cap) { delete assign[cat]; return }
-    }
-    delete assign[cat]
-  }
-  rec(0)
-  return found
-}
-
-export function isUnique(n: number, clues: Clue[]): boolean {
-  return countSolutions(n, clues, 2) === 1
-}
-
-// ── Candidate clue pool ────────────────────────────────────────────
-
-// Build a large pool of clues that are all TRUE under the solution.
-function candidatePool(n: number, sol: Solution, rng: Seeded): Clue[] {
-  const pool: Clue[] = []
-  const cats = CATEGORIES
-
-  // neg clues: suspect S is not value V (V not their true value)
-  for (let s = 0; s < n; s++) {
-    for (const cat of cats) {
-      for (let v = 0; v < n; v++) {
-        if (sol[cat][s] !== v) pool.push({ kind: 'neg', suspect: s, cat, val: v })
-      }
-    }
-  }
-  // same clues: pair the true (c1,v1)&(c2,v2) of the same suspect
-  for (let s = 0; s < n; s++) {
-    for (let i = 0; i < cats.length; i++) {
-      for (let j = i + 1; j < cats.length; j++) {
-        pool.push({ kind: 'same', c1: cats[i], v1: sol[cats[i]][s], c2: cats[j], v2: sol[cats[j]][s] })
-      }
-    }
-  }
-  // diff clues: two different suspects' attributes
-  for (let s1 = 0; s1 < n; s1++) {
-    for (let s2 = 0; s2 < n; s2++) {
-      if (s1 === s2) continue
-      for (let i = 0; i < cats.length; i++) {
-        for (let j = 0; j < cats.length; j++) {
-          pool.push({ kind: 'diff', c1: cats[i], v1: sol[cats[i]][s1], c2: cats[j], v2: sol[cats[j]][s2] })
-        }
-      }
-    }
-  }
-  // order clues: earlier-in-time between two suspects' attributes
-  for (let s1 = 0; s1 < n; s1++) {
-    for (let s2 = 0; s2 < n; s2++) {
-      if (s1 === s2) continue
-      if (sol.time[s1] >= sol.time[s2]) continue
-      for (const c1 of cats) {
-        for (const c2 of cats) {
-          pool.push({ kind: 'order', c1, v1: sol[c1][s1], c2, v2: sol[c2][s2] })
-        }
-      }
-    }
-  }
-  // a few pos clues (strong, used sparingly)
-  for (let s = 0; s < n; s++) {
-    for (const cat of cats) {
-      pool.push({ kind: 'pos', suspect: s, cat, val: sol[cat][s] })
-    }
-  }
-
-  // sanity: every candidate must be true
-  const checked = pool.filter(c => clueTrue(c, sol))
-  return rng.shuffle(checked)
-}
-
-// ── Minimal solving clue set ───────────────────────────────────────
-
-export interface GeneratedClues {
-  clues: Clue[]       // minimal set: unique solution, no redundancy
-}
-
-// Greedily add shuffled candidates until the solution is unique, then
-// strip any clue not needed for uniqueness → guaranteed minimal.
-export function buildMinimalClues(n: number, sol: Solution, rng: Seeded): GeneratedClues {
-  const pool = candidatePool(n, sol, rng)
-  // Weight: prefer "interesting" clue kinds first (fewer blunt pos clues).
-  const weight: Record<Clue['kind'], number> = { order: 0, same: 1, diff: 2, neg: 3, pos: 4 }
-  pool.sort((a, b) => weight[a.kind] - weight[b.kind] + (rng.next() - 0.5))
-
-  const chosen: Clue[] = []
-  for (const c of pool) {
-    if (isUnique(n, chosen)) break
-    chosen.push(c)
-  }
-  // If still not unique (pool exhausted — shouldn't happen), fall back
-  // to adding pos clues until unique.
-  if (!isUnique(n, chosen)) {
-    for (let s = 0; s < n; s++) {
-      for (const cat of CATEGORIES) {
-        chosen.push({ kind: 'pos', suspect: s, cat, val: sol[cat][s] })
-        if (isUnique(n, chosen)) break
-      }
-      if (isUnique(n, chosen)) break
-    }
-  }
-
-  // Minimize: remove any clue whose absence still leaves a unique solution.
-  let changed = true
-  while (changed) {
-    changed = false
-    for (let i = chosen.length - 1; i >= 0; i--) {
-      const without = chosen.slice(0, i).concat(chosen.slice(i + 1))
-      if (isUnique(n, without)) {
-        chosen.splice(i, 1)
-        changed = true
-      }
-    }
-  }
-  return { clues: chosen }
-}
-
-// ── Case data ──────────────────────────────────────────────────────
-
-export interface CaseConfig {
-  suspects: string[]
-  locations: string[]
-  times: string[]
-  motives: string[]
-  weapons: string[]
-}
-
-export interface CipherStage {
-  // The plaintext is the key location name; encoded as A1Z26 + offset.
-  plaintext: string
-  offset: number          // key: added to every number (split: A knows it)
-  numbers: number[]       // encoded sequence shown on the note
-  revealsCat: Category    // which grid fact this unlocks
-  revealsVal: number
-  revealsSuspect: number
-}
+/** Where a clue is hidden. */
+export type Hiding = { in: 'room'; room: number; spot: number } | { in: 'safe' }
+export interface BoardClue { clue: Clue; owner: DetRole; hiding: Hiding }
+/** A scrap of paper with one failed attempt at the chest's code. */
+export interface CodeNote { hint: SafeHint; owner: DetRole; room: number; spot: number }
 
 export interface CaseData {
+  seed: string
   n: number
-  config: CaseConfig
+  chapter: Chapter
+  suspects: SuspectInfo[]
+  places: PlaceInfo[]
+  values: Record<Category, NamedValue[]>
   solution: Solution
-  crimeLocation: number
   culprit: number
-  crimeTime: number
-  crimeMotive: number
-  crimeWeapon: number
-  // Minimal clue set, split between the two detectives. Together A+B
-  // make the grid uniquely solvable; neither can alone (co-op).
-  allClues: Clue[]
-  aClues: number[]        // indices into allClues shown to detective A
-  bClues: number[]        // indices into allClues shown to detective B
-  // The cipher independently reveals the crime-scene location, which
-  // identifies WHICH solved-grid suspect is the culprit.
-  cipher: CipherStage
+  crimeLocation: number
+  clues: BoardClue[]
+  notes: CodeNote[]
+  statements: Statement[]
+  /** Which detective questions each suspect. */
+  interviewer: DetRole[]
+  cipher: CipherPuzzle
+  safe: SafePuzzle
+  tuning: Tuning
 }
 
-const NAMES_SUSPECT = [
-  'Quý ông Hải', 'Bà quả phụ Mai', 'Cô ca sĩ Lan',
-  'Thuyền trưởng Dũng', 'Giáo sư Bách', 'Thám tử Vũ',
-]
-const NAMES_LOCATION = [
-  'Thư viện', 'Hầm rượu', 'Sân thượng', 'Phòng tranh', 'Nhà kính', 'Bến tàu',
-]
-const NAMES_TIME = ['20:00', '21:00', '22:00', '23:00', '00:00', '01:00']
-const NAMES_MOTIVE = [
-  'Tiền thừa kế', 'Ghen tuông', 'Trả thù', 'Bí mật bị lộ', 'Nợ nần', 'Danh dự',
-]
-const NAMES_WEAPON = [
-  'Dao găm', 'Khẩu súng lục', 'Thuốc độc', 'Dây thừng', 'Chân nến', 'Tượng đồng',
-]
+// ── Building blocks ────────────────────────────────────────────────
 
-function pickNames(rng: Seeded, pool: string[], n: number): string[] {
-  return rng.shuffle(pool).slice(0, n)
+const range = (n: number) => Array.from({ length: n }, (_, i) => i)
+const refOf = (sol: Solution, s: number, cat: Category): AttrRef => ({ cat, val: sol[cat][s] })
+
+/** Every kind of true board clue, already filtered of empty truths. */
+function cluePool(n: number, sol: Solution, rng: Rng): Clue[] {
+  const byKind: Record<Clue['kind'], Clue[]> = { pos: [], neg: [], same: [], diff: [], order: [], between: [], either: [] }
+  const people = range(n)
+  const nonTime = CATEGORIES.filter(c => c !== 'time')
+
+  for (const s of people) {
+    CATEGORIES.forEach((cat, i) => {
+      byKind.pos.push({ kind: 'pos', suspect: s, cat, val: sol[cat][s] })
+      for (const v of people) if (v !== sol[cat][s]) byKind.neg.push({ kind: 'neg', suspect: s, cat, val: v })
+      for (const other of CATEGORIES.slice(i + 1)) {
+        byKind.same.push({ kind: 'same', a: refOf(sol, s, cat), b: refOf(sol, s, other) })
+        for (const s2 of people) {
+          if (s2 !== s) byKind.diff.push({ kind: 'diff', a: refOf(sol, s, cat), b: refOf(sol, s2, other) })
+        }
+      }
+      // one real fact paired with one false one
+      const s2 = rng.pick(people.filter(p => p !== s))
+      const cat2 = rng.pick(CATEGORIES)
+      const lie: Atom = { suspect: s2, cat: cat2, val: rng.pick(people.filter(v => v !== sol[cat2][s2])) }
+      const fact: Atom = { suspect: s, cat, val: sol[cat][s] }
+      byKind.either.push(rng.next() < 0.5 ? { kind: 'either', a: fact, b: lie } : { kind: 'either', a: lie, b: fact })
+    })
+  }
+  // order clues never name an hour, otherwise they say something obvious
+  const byTime = [...people].sort((a, b) => sol.time[a] - sol.time[b])
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      for (const c1 of nonTime) for (const c2 of nonTime) {
+        byKind.order.push({ kind: 'order', first: refOf(sol, byTime[i], c1), then: refOf(sol, byTime[j], c2) })
+      }
+      for (let k = j + 1; k < n; k++) {
+        byKind.between.push({
+          kind: 'between',
+          lo: refOf(sol, byTime[i], rng.pick(nonTime)),
+          mid: refOf(sol, byTime[j], rng.pick(nonTime)),
+          hi: refOf(sol, byTime[k], rng.pick(nonTime)),
+        })
+      }
+    }
+  }
+
+  // Deal kinds in rounds so a case mixes them; blunt facts come last.
+  const out: Clue[] = []
+  const decks = (['same', 'order', 'either', 'between', 'diff', 'neg'] as const).map(k => rng.shuffle(byKind[k]))
+  while (decks.some(d => d.length)) {
+    for (const d of rng.shuffle(decks)) { const c = d.pop(); if (c) out.push(c) }
+  }
+  return [...out, ...rng.shuffle(byKind.pos)]
 }
 
-// A1Z26 encode of an uppercase ASCII token, with an additive offset.
-function encodeA1Z26(text: string, offset: number): number[] {
-  const out: number[] = []
-  for (const ch of text.toUpperCase()) {
-    const code = ch.charCodeAt(0)
-    if (code >= 65 && code <= 90) out.push((code - 64) + offset)
-    // non-letters are dropped from the cipher (keeps it clean)
+function randomClaim(n: number, sol: Solution, speaker: number, rng: Rng): Claim {
+  const people = range(n)
+  const others = people.filter(p => p !== speaker)
+  const roll = rng.next()
+  if (roll < 0.1) return { kind: 'accuse', target: rng.pick(others) }
+  if (roll < 0.22) return { kind: 'vouch', target: rng.pick(others) }
+  if (roll < 0.62) {
+    const about = rng.next() < 0.5 ? speaker : rng.pick(others)
+    return { kind: rng.next() < 0.45 ? 'pos' : 'neg', suspect: about, cat: rng.pick(CATEGORIES), val: rng.pick(people) }
+  }
+  const [c1, c2] = rng.shuffle(CATEGORIES)
+  const a = refOf(sol, rng.pick(people), c1)
+  const b = refOf(sol, rng.pick(people), c2)
+  return { kind: rng.next() < 0.5 ? 'same' : 'diff', a, b }
+}
+
+/** Honest suspects say only true things, the killer only false ones. */
+function makeStatements(n: number, sol: Solution, culprit: number, each: number, rng: Rng): Statement[] {
+  const out: Statement[] = []
+  for (const speaker of range(n)) {
+    const said = new Set<string>()
+    while (said.size < each) {
+      const claim = randomClaim(n, sol, speaker, rng)
+      if (claimHolds(claim, sol, culprit) !== (speaker !== culprit)) continue
+      const id = JSON.stringify(claim)
+      if (said.has(id)) continue
+      said.add(id)
+      out.push({ speaker, claim })
+    }
   }
   return out
 }
 
-// Build an ASCII-only token from a location name for the cipher
-// (strip Vietnamese diacritics and spaces so A1Z26 is unambiguous).
-function asciiToken(s: string): string {
-  const from = 'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ'
-  const to = 'aaaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiioooooooooooooooooouuuuuuuuuuuyyyyyd'
-  let r = ''
-  for (const ch of s.toLowerCase()) {
-    const i = from.indexOf(ch)
-    r += i >= 0 ? to[i] : ch
-  }
-  return r.replace(/[^a-z]/g, '')
-}
+const without = <T,>(list: readonly T[], item: T) => list.filter(x => x !== item)
 
-export function generateCase(seed: string, n = 5): CaseData {
-  const rng = makeRng(hashSeed(seed))
+interface Core { sol: Solution; culprit: number; crimeLocation: number; clues: Clue[]; statements: Statement[] }
 
-  const config: CaseConfig = {
-    suspects: pickNames(rng, NAMES_SUSPECT, n),
-    locations: pickNames(rng, NAMES_LOCATION, n),
-    times: NAMES_TIME.slice(0, n), // keep times ordered/stable
-    motives: pickNames(rng, NAMES_MOTIVE, n),
-    weapons: pickNames(rng, NAMES_WEAPON, n),
-  }
-
-  const solution: Solution = {
-    location: rng.shuffle(Array.from({ length: n }, (_, i) => i)),
-    time: rng.shuffle(Array.from({ length: n }, (_, i) => i)),
-    motive: rng.shuffle(Array.from({ length: n }, (_, i) => i)),
-  }
-
+/** One attempt at a tight mystery. Null if it comes out dull. */
+function tryCore(n: number, tuning: Tuning, rng: Rng): Core | null {
+  const perm = () => rng.shuffle(range(n))
+  const sol: Solution = { location: perm(), time: perm(), motive: perm(), weapon: perm() }
   const crimeLocation = rng.int(0, n - 1)
-  const culprit = solution.location.indexOf(crimeLocation)
-  const crimeTime = solution.time[culprit]
-  const crimeMotive = solution.motive[culprit]
-  const crimeWeapon = rng.int(0, n - 1)
+  const culprit = sol.location.indexOf(crimeLocation)
+  let statements = makeStatements(n, sol, culprit, tuning.claimsEach, rng)
+  const pool = cluePool(n, sol, rng)
+  const ok = (clues: Clue[], st = statements) => isSolved({ n, clues, statements: st, crimeLocation })
 
-  const { clues } = buildMinimalClues(n, solution, rng)
+  // Shortest prefix of the pool that solves the case (more clues never hurt).
+  if (!ok(pool)) return null
+  let lo = 0, hi = pool.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (ok(pool.slice(0, mid))) hi = mid
+    else lo = mid + 1
+  }
+  let clues = pool.slice(0, lo)
 
-  // Cipher: encode the crime-scene location name (A1Z26 + offset).
-  const token = asciiToken(config.locations[crimeLocation]) || 'secret'
-  const offset = rng.int(1, 5)
-  const cipher: CipherStage = {
-    plaintext: token,
-    offset,
-    numbers: encodeA1Z26(token, offset),
-    revealsCat: 'location',
-    revealsVal: crimeLocation,
-    revealsSuspect: culprit,
+  // Throw out everything that is not needed. One pass is enough: an item
+  // that was needed stays needed when others disappear.
+  for (const c of rng.shuffle(clues)) if (ok(without(clues, c))) clues = without(clues, c)
+  for (const s of rng.shuffle(statements)) if (ok(clues, without(statements, s))) statements = without(statements, s)
+
+  // the interrogation must matter: enough statements, some of them about other suspects
+  if (statements.length < tuning.minClaims || new Set(statements.map(s => s.speaker)).size < 3) return null
+  if (!statements.some(s => s.claim.kind === 'accuse' || s.claim.kind === 'vouch')) return null
+  if (clues.length < 2 * tuning.safeClues + 4) return null
+  if (new Set(clues.map(c => c.kind)).size < 3) return null
+  if (isSolved({ n, clues, statements })) return null                     // the cipher must matter
+  return { sol, culprit, crimeLocation, clues, statements }
+}
+
+/** Deal clues and witnesses so neither half is enough. */
+function trySplit(n: number, core: Core, rng: Rng): { owners: DetRole[]; interviewer: DetRole[] } | null {
+  for (let t = 0; t < 30; t++) {
+    const order = rng.shuffle(range(core.clues.length))
+    const owners: DetRole[] = []
+    order.forEach((ci, k) => { owners[ci] = k % 2 ? 'B' : 'A' })
+    const interviewer: DetRole[] = []
+    const talkers = rng.shuffle([...new Set(core.statements.map(s => s.speaker))])
+    const silent = rng.shuffle(range(n).filter(s => !talkers.includes(s)))
+    ;[...talkers, ...silent].forEach((s, k) => { interviewer[s] = k % 2 ? 'A' : 'B' })
+    const alone = (role: DetRole) => isSolved({
+      n,
+      clues: core.clues.filter((_, i) => owners[i] === role),
+      statements: core.statements.filter(s => interviewer[s.speaker] === role),
+      crimeLocation: core.crimeLocation,
+    })
+    if (!alone('A') && !alone('B')) return { owners, interviewer }
+  }
+  return null
+}
+
+/** Hide clues and code notes. One detective never gets the same spot twice. */
+function hideAll(core: Core, owners: DetRole[], safe: SafePuzzle, n: number, spotsPerRoom: number, safeClues: number, rng: Rng) {
+  const hiding: Hiding[] = []
+  const notes: CodeNote[] = []
+  for (const role of ['A', 'B'] as const) {
+    const mine = rng.shuffle(range(core.clues.length).filter(i => owners[i] === role))
+    mine.splice(0, safeClues).forEach(i => { hiding[i] = { in: 'safe' } })
+    // spread over the rooms, then over free spots inside each room
+    const rooms = rng.shuffle(range(n))
+    const freeSpots = range(n).map(() => rng.shuffle(range(spotsPerRoom)))
+    let k = 0
+    const nextPlace = () => {
+      const room = rooms[k++ % n]
+      return { room, spot: freeSpots[room].pop()! }
+    }
+    mine.forEach(i => { hiding[i] = { in: 'room', ...nextPlace() } })
+    for (const hint of role === 'A' ? safe.aHints : safe.bHints) notes.push({ hint, owner: role, ...nextPlace() })
+  }
+  return { clues: core.clues.map((clue, i) => ({ clue, owner: owners[i], hiding: hiding[i] })), notes }
+}
+
+// ── Public API ─────────────────────────────────────────────────────
+
+export function generateCase(seed: string, chapterIndex: number, n: number): CaseData {
+  const rng = makeRng(seed)
+  const chapter = CHAPTERS[chapterIndex % CHAPTERS.length]
+  const tuning = tuningFor(n)
+  const suspects = rng.shuffle(chapter.suspects).slice(0, n)
+  const places = rng.shuffle(chapter.places).slice(0, n)
+  const weapons = rng.shuffle(chapter.weapons).slice(0, n)
+  const motives = rng.shuffle(chapter.motives).slice(0, n)
+  const values: Record<Category, NamedValue[]> = {
+    location: places,
+    time: DEFAULT_TIMES.slice(0, n).map(name => ({ name })),
+    motive: motives,
+    weapon: weapons,
   }
 
-  // Split the whole minimal clue set between the two detectives so that
-  // neither can solve the grid alone. If a naive split happens to let
-  // one side solve alone, rebalance by moving a pivotal clue over.
-  const shuffled = rng.shuffle(clues.map((_, i) => i))
-  const half = Math.ceil(shuffled.length / 2)
-  let aIdx = shuffled.slice(0, half)
-  let bIdx = shuffled.slice(half)
-  const soloSolvable = (idx: number[]) => isUnique(n, idx.map(i => clues[i]))
-  // Move clues from whichever side solves alone to the other, until neither does.
-  let guard = 0
-  while ((soloSolvable(aIdx) || soloSolvable(bIdx)) && guard++ < clues.length * 2) {
-    if (soloSolvable(aIdx) && aIdx.length > 1) { bIdx.push(aIdx.pop() as number) }
-    else if (soloSolvable(bIdx) && bIdx.length > 1) { aIdx.push(bIdx.pop() as number) }
-    else break
+  for (;;) {
+    const core = withStepLimit(6000, () => tryCore(n, tuning, rng), null)
+    const split = core && withStepLimit(2000, () => trySplit(n, core, rng), null)
+    if (!core || !split) continue
+    const cipher = makeCipher(places[core.crimeLocation].name, tuning.keyLength, rng)
+    const safe = makeSafe(tuning.safeLength, rng)
+    return {
+      seed, n, chapter, suspects, places, values, tuning,
+      solution: core.sol,
+      culprit: core.culprit,
+      crimeLocation: core.crimeLocation,
+      statements: core.statements,
+      interviewer: split.interviewer,
+      ...hideAll(core, split.owners, safe, n, places[0].spots.length, tuning.safeClues, rng),
+      cipher,
+      safe,
+    }
   }
-  aIdx = aIdx.sort((x, y) => x - y)
-  bIdx = bIdx.sort((x, y) => x - y)
+}
 
+/** Everything both detectives have uncovered so far. */
+export interface Progress {
+  foundClues: readonly number[]
+  cipherSolved: boolean
+  witnessesOpen: boolean
+}
+
+export function evidenceSoFar(c: CaseData, p: Progress): Evidence {
   return {
-    n,
-    config,
-    solution,
-    crimeLocation,
-    culprit,
-    crimeTime,
-    crimeMotive,
-    crimeWeapon,
-    allClues: clues,
-    aClues: aIdx,
-    bClues: bIdx,
-    cipher,
+    n: c.n,
+    clues: p.foundClues.map(i => c.clues[i].clue),
+    statements: p.witnessesOpen ? c.statements : [],
+    crimeLocation: p.cipherSolved ? c.crimeLocation : undefined,
   }
 }
 
-// ── Human-readable clue text (noir) ────────────────────────────────
+export interface Hint extends Atom { yes: boolean }
 
-export function clueText(c: Clue, cfg: CaseConfig): string {
-  const name = (cat: Category, v: number) =>
-    cat === 'location' ? cfg.locations[v]
-    : cat === 'time' ? cfg.times[v]
-    : cfg.motives[v]
-  const S = (i: number) => cfg.suspects[i]
+/** A cell that the evidence already settles but the board does not show. */
+export function findHint(c: CaseData, p: Progress, marks: (cat: Category, s: number, v: number) => number, salt: number): Hint | null {
+  const e = evidenceSoFar(c, p)
+  const rng = makeRng(`hint:${c.seed}:${salt}`)
+  const cells = rng.shuffle(CATEGORIES.flatMap(cat => range(c.n).flatMap(s => range(c.n).map(v => ({ suspect: s, cat, val: v })))))
+  let confirm: Hint | null = null
+  for (const cell of cells) {
+    const truth = c.solution[cell.cat][cell.suspect] === cell.val
+    const mark = marks(cell.cat, cell.suspect, cell.val)
+    if (mark === (truth ? 1 : 2)) continue            // already right
+    if (!truth) {
+      if (!cellPossible(e, cell)) return { ...cell, yes: false }
+    } else if (!confirm && range(c.n).every(v => v === cell.val || !cellPossible(e, { ...cell, val: v }))) {
+      confirm = { ...cell, yes: true }
+    }
+  }
+  return confirm
+}
 
-  switch (c.kind) {
-    case 'pos':
-      return c.cat === 'time'
-        ? `${S(c.suspect)} có mặt lúc ${name(c.cat, c.val)}.`
-        : c.cat === 'location'
-          ? `${S(c.suspect)} ở ${name(c.cat, c.val)}.`
-          : `${S(c.suspect)} có động cơ: ${name(c.cat, c.val)}.`
-    case 'neg':
-      return c.cat === 'time'
-        ? `${S(c.suspect)} KHÔNG có mặt lúc ${name(c.cat, c.val)}.`
-        : c.cat === 'location'
-          ? `${S(c.suspect)} KHÔNG ở ${name(c.cat, c.val)}.`
-          : `${S(c.suspect)} KHÔNG vì ${name(c.cat, c.val)}.`
-    case 'same':
-      return `Người ${phrase(c.c1, c.v1, name)} cũng chính là người ${phrase(c.c2, c.v2, name)}.`
-    case 'diff':
-      return `Người ${phrase(c.c1, c.v1, name)} khác với người ${phrase(c.c2, c.v2, name)}.`
-    case 'order':
-      return `Người ${phrase(c.c1, c.v1, name)} xuất hiện TRƯỚC người ${phrase(c.c2, c.v2, name)}.`
+/** All facts are true and the full evidence pins down the stored answer. */
+export function auditCase(c: CaseData): string[] {
+  const problems: string[] = []
+  c.clues.forEach((b, i) => { if (!clueHolds(b.clue, c.solution)) problems.push(`clue ${i} is false`) })
+  c.statements.forEach((s, i) => {
+    if (claimHolds(s.claim, c.solution, c.culprit) !== (s.speaker !== c.culprit)) problems.push(`statement ${i} breaks the lying rule`)
+  })
+  const found = solveCase({ n: c.n, clues: c.clues.map(b => b.clue), statements: c.statements, crimeLocation: c.crimeLocation })
+  if (found.length !== 1) problems.push(`${found.length} answers`)
+  else if (found[0].culprit !== c.culprit) problems.push('wrong killer')
+  return problems
+}
+
+// ── Vietnamese wording ─────────────────────────────────────────────
+
+const valueName = (c: CaseData, r: AttrRef) => c.values[r.cat][r.val].name
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
+
+/** "người ở Thư viện", "người mang theo Dao găm" … */
+function personWith(c: CaseData, r: AttrRef): string {
+  const v = valueName(c, r)
+  switch (r.cat) {
+    case 'location': return `người ở ${v}`
+    case 'time': return `người có mặt lúc ${v}`
+    case 'motive': return `người có động cơ "${lower(v)}"`
+    case 'weapon': return `người mang ${lower(v)}`
   }
 }
 
-function phrase(cat: Category, v: number, name: (c: Category, v: number) => string): string {
-  return cat === 'location' ? `ở ${name(cat, v)}`
-    : cat === 'time' ? `có mặt lúc ${name(cat, v)}`
-    : `có động cơ ${name(cat, v)}`
+function fact(c: CaseData, a: Atom, yes: boolean, subject: string): string {
+  const v = c.values[a.cat][a.val].name
+  switch (a.cat) {
+    case 'location': return `${subject} ${yes ? 'đã ở' : 'KHÔNG ở'} ${v}`
+    case 'time': return `${subject} ${yes ? 'có mặt' : 'KHÔNG có mặt'} lúc ${v}`
+    case 'motive': return `${subject} ${yes ? 'có' : 'KHÔNG có'} động cơ "${lower(v)}"`
+    case 'weapon': return `${subject} ${yes ? 'mang' : 'KHÔNG mang'} ${lower(v)}`
+  }
+}
+
+const sentence = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}.`
+
+export function clueText(c: CaseData, clue: Clue): string {
+  const who = (s: number) => c.suspects[s].name
+  switch (clue.kind) {
+    case 'pos': return sentence(fact(c, clue, true, who(clue.suspect)))
+    case 'neg': return sentence(fact(c, clue, false, who(clue.suspect)))
+    case 'same': return sentence(`${personWith(c, clue.a)} cũng chính là ${personWith(c, clue.b)}`)
+    case 'diff': return sentence(`${personWith(c, clue.a)} KHÔNG phải là ${personWith(c, clue.b)}`)
+    case 'order': return sentence(`${personWith(c, clue.first)} xuất hiện TRƯỚC ${personWith(c, clue.then)}`)
+    case 'between': return sentence(`${personWith(c, clue.mid)} xuất hiện SAU ${personWith(c, clue.lo)} nhưng TRƯỚC ${personWith(c, clue.hi)}`)
+    case 'either': return `Ít nhất một điều đúng: ${fact(c, clue.a, true, who(clue.a.suspect))}, HOẶC ${fact(c, clue.b, true, who(clue.b.suspect))}.`
+  }
+}
+
+export function claimText(c: CaseData, { speaker, claim }: Statement): string {
+  const who = (s: number) => (s === speaker ? 'tôi' : c.suspects[s].name)
+  switch (claim.kind) {
+    case 'accuse': return sentence(`${who(claim.target)} chính là hung thủ`)
+    case 'vouch': return sentence(`${who(claim.target)} vô tội`)
+    case 'pos': return sentence(fact(c, claim, true, who(claim.suspect)))
+    case 'neg': return sentence(fact(c, claim, false, who(claim.suspect)))
+    default: return clueText(c, claim)
+  }
+}
+
+export function hintText(c: CaseData, h: Hint): string {
+  return sentence(fact(c, h, h.yes, c.suspects[h.suspect].name))
+}
+
+/** The grid values a clue mentions, for its picture strip. */
+export function refsOf(clue: Clue | Claim): AttrRef[] {
+  switch (clue.kind) {
+    case 'pos': case 'neg': return [clue]
+    case 'same': case 'diff': return [clue.a, clue.b]
+    case 'order': return [clue.first, clue.then]
+    case 'between': return [clue.lo, clue.mid, clue.hi]
+    case 'either': return [clue.a, clue.b]
+    default: return []
+  }
 }

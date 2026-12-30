@@ -1,229 +1,146 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { MessageCircle, Send, LogOut } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { LogOut, MessageCircle } from 'lucide-react'
 import {
-  joinDetectiveRoom, onDetectiveRoom, startDetectiveGame, patchDetective,
-  sendDetChat, onDetChat, type DetectiveState, type DetRole, type DetChatMessage,
+  closeCase, joinDetectiveRoom, onDetChat, onDetectiveRoom, patchGame, recordVerdict, sendDetChat, startCase, wrongPrint,
+  type DetChatMessage,
 } from '../../services/detectiveFirebase'
-import { generateCase } from './case'
-import type { BoardCard, BoardConfig } from './DetectiveScene'
+import { boardFor, LOCK_REASON, nextGoal, type PanelId } from './board'
+import { CAMPAIGN_SIZES, generateCase, type DetRole, type Difficulty } from './case'
+import Chat from './Chat'
+import Ending from './Ending'
+import Lobby from './Lobby'
+import Accuse from './panels/Accuse'
+import CaseFile from './panels/CaseFile'
+import Grid from './panels/Grid'
+import { ChestPanel, CipherPanel, LabPanel } from './panels/Locks'
+import Notebook from './panels/Notebook'
+import Rooms from './panels/Rooms'
+import Witnesses from './panels/Witnesses'
 import PhaserBoard from './PhaserBoard'
-import { NOIR, TAP } from './ui'
-import {
-  CaseFilePanel, CluesPanel, DeductionPanel, CipherPanel, AccusationPanel,
-} from './panels'
+import { isOpen, type GameState, type LockId, type RoomState } from './state'
+import './detective.css'
 
-const CASE_SIZE = 5
+interface Props { roomId: string; playerName: string; onExit: () => void }
 
-type PanelId = 'case' | 'clues' | 'grid' | 'cipher' | 'accuse' | null
-
-export default function DetectiveGame({ roomId, playerName, onExit }: {
-  roomId: string; playerName: string; onExit: () => void
-}) {
-  const [role, setRole] = useState<DetRole | 'full' | null>(null)
-  const [state, setState] = useState<DetectiveState | null>(null)
-  const [panel, setPanel] = useState<PanelId>(null)
-  const [chat, setChat] = useState<DetChatMessage[]>([])
+export default function DetectiveGame({ roomId, playerName, onExit }: Props) {
+  const [role, setRole] = useState<DetRole | 'full' | 'error' | null>(null)
+  const [room, setRoom] = useState<RoomState | null>(null)
+  const [log, setLog] = useState<DetChatMessage[]>([])
   const [chatOpen, setChatOpen] = useState(false)
-  const [draft, setDraft] = useState('')
-  const chatEndRef = useRef<HTMLDivElement>(null)
+  const [read, setRead] = useState<number | null>(null)
 
-  // join once
   useEffect(() => {
-    let active = true
-    joinDetectiveRoom(roomId, playerName).then(r => { if (active) setRole(r) })
-    return () => { active = false }
+    let alive = true
+    joinDetectiveRoom(roomId, playerName).then(r => { if (alive) setRole(r) }, () => { if (alive) setRole('error') })
+    let messages: DetChatMessage[] = []
+    const offRoom = onDetectiveRoom(roomId, setRoom)
+    const offChat = onDetChat(roomId, m => { messages = [...messages, m]; setLog(messages) })
+    return () => { alive = false; offRoom(); offChat() }
   }, [roomId, playerName])
 
-  // subscribe
-  useEffect(() => {
-    const unsub = onDetectiveRoom(roomId, setState)
-    const unsubChat = onDetChat(roomId, m => setChat(prev => [...prev, m]))
-    return () => { unsub(); unsubChat() }
-  }, [roomId])
+  // messages from before this visit do not count as new
+  const [opened] = useState(() => Date.now())
+  const unread = chatOpen ? 0 : log.filter((m, i) => m.player !== playerName && m.time > opened && i >= (read ?? 0)).length
 
-  useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [chat, chatOpen])
-
-  const started = !!state?.startedAt && !!state?.seed
-  const caseData = useMemo(() => (state?.seed ? generateCase(state.seed, CASE_SIZE) : null), [state?.seed])
-
-  const patch = (p: Record<string, unknown>) => { patchDetective(roomId, p) }
-
-  async function handleStart() {
-    await startDetectiveGame(roomId, roomId, CASE_SIZE)
-  }
-
-  function sendChat() {
-    const t = draft.trim()
-    if (!t) return
-    sendDetChat(roomId, playerName, t)
-    setDraft('')
-  }
-
-  // ── board config (hub — every card always reopenable) ──
-  const boardConfig: BoardConfig | null = useMemo(() => {
-    if (!caseData || !state) return null
-    const cipherDone = !!state.cipherSolved
-    const solved = state.verdict === 'solved'
-    const cards: BoardCard[] = [
-      { id: 'case', kind: 'case', x: 800, y: 150, w: 340, h: 150, rot: -0.02,
-        title: 'HỒ SƠ VỤ ÁN', subtitle: 'Nhấn để đọc tình huống' },
-      { id: 'clues', kind: 'clues', x: 300, y: 400, w: 300, h: 160, rot: 0.03,
-        title: `MANH MỐI — THÁM TỬ ${role}`, subtitle: 'Bằng chứng riêng của bạn' },
-      { id: 'grid', kind: 'grid', x: 800, y: 460, w: 300, h: 150, rot: 0.01,
-        title: 'BẢNG SUY LUẬN', subtitle: 'Đánh dấu ✓/✗ cùng nhau' },
-      { id: 'cipher', kind: 'cipher', x: 1300, y: 400, w: 300, h: 160, rot: -0.03,
-        title: 'MẨU GIẤY MÃ HÓA', subtitle: cipherDone ? 'Đã giải' : 'Tìm ra hiện trường', done: cipherDone },
-      { id: 'accuse', kind: 'accuse', x: 800, y: 800, w: 340, h: 150, rot: 0.02,
-        title: 'LỜI BUỘC TỘI', subtitle: solved ? 'Vụ án khép lại' : 'Nói ra hung thủ', done: solved },
-    ]
-    // suspect flavor cards along the bottom
-    caseData.config.suspects.forEach((s, i) => {
-      cards.push({
-        id: `s${i}`, kind: 'suspect',
-        x: 360 + i * 230, y: 1010, w: 200, h: 120, rot: (i % 2 ? 0.04 : -0.04),
-        title: s, subtitle: 'Kẻ tình nghi',
-      })
-    })
-    const strings: [string, string][] = [
-      ['case', 'cipher'], ['case', 'grid'], ['case', 'clues'],
-      ['grid', 'accuse'], ['cipher', 'accuse'],
-    ]
-    return { cards, strings, worldW: 1600, worldH: 1160, title: 'PHÒNG TRỌNG ÁN' }
-  }, [caseData, state, role])
-
-  // ── render states ──
-  if (role === null) return <Splash text="Đang vào phòng…" />
-  if (role === 'full') return <Splash text="Phòng đã đủ 2 thám tử." button={{ label: 'Thoát', onClick: onExit }} />
-
-  if (!started) {
-    return (
-      <Splash text={`Phòng ${roomId} · Bạn là Thám tử ${role}`}
-        sub="Vụ án trinh thám cho 2 người. Khi cả hai đã vào, một người bắt đầu."
-        button={{ label: 'Bắt đầu điều tra', onClick: handleStart }}
-        button2={{ label: 'Thoát', onClick: onExit }} />
+  const game = room?.game ?? null
+  const partner = room?.players.find(p => p.role !== role)?.name ?? ''
+  let body: React.ReactNode
+  if (role === 'full' || role === 'error') {
+    body = (
+      <div className="ta-end"><div className="ta-end-in">
+        <h2>{role === 'full' ? 'Phòng đã đủ người' : 'Không vào được phòng'}</h2>
+        <p>{role === 'full' ? 'Trò này dành cho đúng hai người. Hãy vào một phòng khác.' : 'Kiểm tra mạng rồi thử vào lại.'}</p>
+        <button type="button" className="ta-btn wide" onClick={onExit}>Quay lại</button>
+      </div></div>
     )
-  }
-
-  if (!caseData || !boardConfig || !state) return <Splash text="Đang mở hồ sơ…" />
-
-  const onTap = (id: string) => {
-    if (id.startsWith('s')) { setPanel('case'); return }
-    setPanel(id as PanelId)
+  } else if (!role || !room) {
+    body = <p style={{ color: '#e9cf98', textAlign: 'center', marginTop: '40vh' }}>Đang mở hồ sơ…</p>
+  } else if (!game) {
+    body = <Lobby room={room} role={role} roomId={roomId} onStart={(d, ch) => startCase(roomId, d, ch, null)} />
+  } else {
+    body = <Play key={game.seed} g={game} role={role} partner={partner} roomId={roomId} />
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#0c0a08', overflow: 'hidden' }}>
-      <PhaserBoard config={boardConfig} onTap={onTap} paused={panel !== null} />
-
-      {/* top bar */}
-      <div style={{
-        position: 'absolute', top: 0, left: 0, right: 0, zIndex: 20,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        padding: '8px 12px',
-        background: 'linear-gradient(180deg, rgba(6,5,4,0.85), transparent)',
-      }}>
-        <div style={{ fontFamily: 'Georgia, serif', color: NOIR.paper, fontSize: 13, fontWeight: 700 }}>
-          🕵️ Thám tử {role}
-          {state.verdict === 'solved' && <span style={{ color: NOIR.brass, marginLeft: 8 }}>· ĐÃ PHÁ ÁN</span>}
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" onClick={() => setChatOpen(o => !o)} style={iconBtn}>
-            <MessageCircle size={16} color={NOIR.paper} />
-          </button>
-          <button type="button" onClick={onExit} style={iconBtn}>
-            <LogOut size={16} color={NOIR.paper} />
+    <div className="ta-root">
+      {body}
+      {role !== 'full' && role !== 'error' && (
+        <div className="ta-bar">
+          <button type="button" className="ta-icon" onClick={onExit} aria-label="Rời phòng"><LogOut size={19} /></button>
+          <div className="ta-bar-title">{game && role && <GameTitle g={game} partner={partner} />}</div>
+          <button type="button" className="ta-icon" aria-label={unread ? `Trò chuyện, ${unread} tin mới` : 'Trò chuyện'}
+            onClick={() => { setChatOpen(!chatOpen); setRead(log.length) }}>
+            <MessageCircle size={20} />{unread > 0 && <span className="ta-dot">{unread}</span>}
           </button>
         </div>
-      </div>
-
-      {/* hint strip */}
-      {panel === null && (
-        <div style={{
-          position: 'absolute', bottom: 10, left: 0, right: 0, zIndex: 20, textAlign: 'center',
-          pointerEvents: 'none',
-        }}>
-          <span style={{
-            fontFamily: '"Courier New", monospace', fontSize: 11, color: '#b8a888',
-            background: 'rgba(6,5,4,0.6)', padding: '4px 10px', borderRadius: 12,
-          }}>Kéo để di chuyển · chạm vào tài liệu để mở</span>
-        </div>
       )}
-
-      {/* panels */}
-      {panel === 'case' && <CaseFilePanel c={caseData} cipherSolved={!!state.cipherSolved} onClose={() => setPanel(null)} />}
-      {panel === 'clues' && <CluesPanel c={caseData} role={role} onClose={() => setPanel(null)} />}
-      {panel === 'grid' && <DeductionPanel c={caseData} state={state} patch={patch} onClose={() => setPanel(null)} />}
-      {panel === 'cipher' && <CipherPanel c={caseData} role={role} state={state} patch={patch} onClose={() => setPanel(null)} />}
-      {panel === 'accuse' && <AccusationPanel c={caseData} state={state} patch={patch} onClose={() => setPanel(null)} />}
-
-      {/* chat */}
-      {chatOpen && (
-        <div style={{
-          position: 'absolute', right: 10, top: 48, bottom: 10, width: 260, zIndex: 40,
-          background: 'rgba(14,11,8,0.96)', borderRadius: 12, border: `1px solid ${NOIR.brass}44`,
-          display: 'flex', flexDirection: 'column', boxShadow: '0 10px 30px rgba(0,0,0,0.5)',
-        }}>
-          <div style={{ padding: '8px 12px', borderBottom: `1px solid ${NOIR.brass}33`, fontFamily: 'Georgia, serif', color: NOIR.brass, fontSize: 12, fontWeight: 700 }}>
-            Bộ đàm
-          </div>
-          <div className="det-scroll" style={{ flex: 1, overflowY: 'auto', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {chat.map((m, i) => (
-              <div key={i} style={{ fontSize: 12, lineHeight: 1.35 }}>
-                <span style={{ color: m.player === playerName ? NOIR.brass : '#9fb8d8', fontWeight: 700 }}>{m.player}: </span>
-                <span style={{ color: '#d8cdb8' }}>{m.text}</span>
-              </div>
-            ))}
-            <div ref={chatEndRef} />
-          </div>
-          <div style={{ display: 'flex', gap: 6, padding: 8, borderTop: `1px solid ${NOIR.brass}22` }}>
-            <input value={draft} onChange={e => setDraft(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') sendChat() }}
-              placeholder="Nhắn đồng đội…"
-              style={{ flex: 1, background: 'rgba(255,255,255,0.06)', border: 'none', borderRadius: 7, padding: '7px 9px', color: NOIR.paper, fontSize: 12, outline: 'none' }} />
-            <button type="button" onClick={sendChat} style={{ ...TAP, width: 34, borderRadius: 7, background: NOIR.crimson, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <Send size={14} color={NOIR.paper} />
-            </button>
-          </div>
-        </div>
-      )}
+      {chatOpen && <Chat log={log} me={playerName} onSend={t => sendDetChat(roomId, playerName, t)} onClose={() => { setChatOpen(false); setRead(log.length) }} />}
     </div>
   )
 }
 
-const iconBtn: React.CSSProperties = {
-  ...TAP, width: 34, height: 34, borderRadius: 17,
-  background: 'rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+function GameTitle({ g, partner }: { g: GameState; partner: string }) {
+  return <><b>Vụ {g.chapter + 1}</b><span>{partner ? `Cùng ${partner}` : 'Đồng đội đã rời phòng'}</span></>
 }
 
-function Splash({ text, sub, button, button2 }: {
-  text: string; sub?: string
-  button?: { label: string; onClick: () => void }
-  button2?: { label: string; onClick: () => void }
-}) {
+/** One case, from the first room to the verdict. */
+function Play({ g, role, partner, roomId }: { g: GameState; role: DetRole; partner: string; roomId: string }) {
+  const c = useMemo(() => generateCase(g.seed, g.chapter, CAMPAIGN_SIZES[g.difficulty][g.chapter] ?? 4), [g.seed, g.chapter, g.difficulty])
+  const [panel, setPanel] = useState<PanelId | null>(null)
+  const [notice, setNotice] = useState('')
+  const [looking, setLooking] = useState(false)
+  const over = g.verdict === 'solved' || g.verdict === 'cold'
+
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => setNotice(''), 3200)
+    return () => clearTimeout(t)
+  }, [notice])
+
+  const config = useMemo(() => boardFor(c, g, role), [c, g, role])
+  const goal = nextGoal(c, g, role, partner)
+  const failed = () => setNotice('Chưa lưu được. Kiểm tra mạng rồi thử lại.')
+  const open = (id: string) => {
+    if (id === 'people') id = isOpen(g, 'witness') ? 'witness' : 'case'
+    if (id in LOCK_REASON && !isOpen(g, id as LockId)) setNotice(LOCK_REASON[id as LockId])
+    else setPanel(id as PanelId)
+  }
+  const start = (d: Difficulty, chapter: number) => { startCase(roomId, d, chapter, g.seed).catch(failed) }
+  const props = {
+    c, g, role, partner,
+    patch: (v: Record<string, unknown>) => { patchGame(roomId, v).catch(failed) },
+    onClose: () => setPanel(null),
+  }
   return (
-    <div style={{
-      position: 'fixed', inset: 0,
-      background: 'radial-gradient(ellipse at 50% 30%, #1a140e, #060504)',
-      display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-      gap: 16, padding: 24, textAlign: 'center',
-    }}>
-      <div style={{ fontSize: 40 }}>🕵️</div>
-      <div style={{ fontFamily: 'Georgia, serif', color: NOIR.paper, fontSize: 18, fontWeight: 700, maxWidth: 360 }}>{text}</div>
-      {sub && <div style={{ fontFamily: 'Georgia, serif', color: '#9f8f6e', fontSize: 13, maxWidth: 340, lineHeight: 1.5 }}>{sub}</div>}
-      <div style={{ display: 'flex', gap: 10, marginTop: 8 }}>
-        {button && (
-          <button type="button" onClick={button.onClick} style={{
-            ...TAP, padding: '11px 22px', borderRadius: 8, background: NOIR.crimson, color: NOIR.paper,
-            fontFamily: 'Georgia, serif', fontSize: 15, fontWeight: 700, boxShadow: '0 4px 14px rgba(0,0,0,0.4)',
-          }}>{button.label}</button>
-        )}
-        {button2 && (
-          <button type="button" onClick={button2.onClick} style={{
-            ...TAP, padding: '11px 22px', borderRadius: 8, background: 'transparent', color: '#9f8f6e',
-            border: '1px solid #9f8f6e55', fontFamily: 'Georgia, serif', fontSize: 15,
-          }}>{button2.label}</button>
+    <>
+      <PhaserBoard config={config} onTap={open} paused={panel !== null || (over && !looking)} />
+      <nav className="ta-keys" aria-label="Bàn điều tra">
+        {config.cards.map(x => <button key={x.id} type="button" onClick={() => open(x.id)}>{x.title}{x.state === 'locked' ? ' (đang khóa)' : ''}</button>)}
+      </nav>
+      <div className="ta-goal" role="status">
+        {notice ? <div>{notice}</div> : (
+          <><div><b>{goal.title}.</b> {goal.text}</div><button type="button" className="ta-btn" onClick={() => open(goal.open)}>Mở</button></>
         )}
       </div>
-    </div>
+      {panel === 'case' && <CaseFile {...props} />}
+      {panel === 'rooms' && <Rooms {...props} />}
+      {panel === 'notes' && <Notebook {...props} />}
+      {panel === 'cipher' && <CipherPanel {...props} />}
+      {panel === 'lab' && <LabPanel {...props} onWrongPrint={t => { wrongPrint(roomId, t).catch(failed) }} />}
+      {panel === 'witness' && <Witnesses {...props} />}
+      {panel === 'chest' && <ChestPanel {...props} />}
+      {panel === 'grid' && <Grid {...props} />}
+      {panel === 'accuse' && !over && <Accuse {...props} onVerdict={right => recordVerdict(roomId, right)} />}
+      {over && !looking && (
+        <Ending c={c} g={g}
+          onNext={() => start(g.difficulty, g.chapter + 1)}
+          onRetry={() => start(g.difficulty, g.chapter)}
+          onLobby={() => { closeCase(roomId).catch(failed) }}
+          onLook={() => { setPanel(null); setLooking(true) }} />
+      )}
+      {over && looking && (
+        <button type="button" className="ta-btn" style={{ position: 'absolute', zIndex: 16, right: 12, top: 66 }} onClick={() => setLooking(false)}>Xem kết quả</button>
+      )}
+    </>
   )
 }

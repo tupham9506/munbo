@@ -1,147 +1,128 @@
-import { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { ChevronDown, ChevronUp, CircleCheck, Lightbulb, StickyNote, TriangleAlert, X } from 'lucide-react'
+import { objectUrl, roomUrl } from './assets'
+import { clueText, refsOf, type CaseData, type CodeNote, type NamedValue } from './case'
+import { ICONS } from './icons'
+import type { Category, Clue } from './solver'
 
-// Local-first synced state: optimistic local update, server reconciles
-// when no local write is pending (prevents Firebase echo from breaking
-// touch tracking mid-interaction — same lesson as game 1).
-export function useSynced<T extends Record<string, unknown>>(
-  server: T,
-  onPatch: (p: Record<string, unknown>) => void,
-) {
-  const [local, setLocal] = useState<T>(server)
-  const pending = useRef(false)
-  useEffect(() => {
-    if (!pending.current) setLocal(server)
-    pending.current = false
-  }, [server])
-  const patch = (p: Record<string, unknown>) => {
-    setLocal(prev => ({ ...prev, ...p } as T))
-    pending.current = true
-    onPatch(p)
-  }
-  return [local, patch] as const
-}
+export const CAT_COLOR: Record<Category, string> = { location: '#1f8a7a', time: '#b9781b', motive: '#8046b8', weapon: '#b3352a' }
+export const CAT_NAME: Record<Category, string> = { location: 'Nơi', time: 'Giờ', motive: 'Động cơ', weapon: 'Hung khí' }
 
-export const NOIR = {
-  paper: '#e8dcc0',
-  paperDim: '#d4c7a6',
-  ink: '#241c12',
-  inkSoft: '#5a4b34',
-  crimson: '#b33024',
-  crimsonDim: '#8f2a20',
-  brass: '#caa64a',
-  green: '#3c7a4a',
-  felt: '#1a140e',
-}
-
-export const TAP: React.CSSProperties = {
-  touchAction: 'manipulation',
-  WebkitTapHighlightColor: 'transparent',
-  cursor: 'pointer',
-  userSelect: 'none',
-  border: 'none',
-  background: 'none',
-  fontFamily: 'inherit',
-  padding: 0,
-  margin: 0,
-}
-
-let _styled = false
-function ensureStyles() {
-  if (_styled) return
-  _styled = true
-  const s = document.createElement('style')
-  s.textContent = `
-@keyframes det-in{0%{opacity:0;transform:translateY(12px) scale(.98)}100%{opacity:1;transform:none}}
-@keyframes det-stamp{0%{opacity:0;transform:scale(2) rotate(-18deg)}60%{opacity:1;transform:scale(.9) rotate(-10deg)}100%{transform:scale(1) rotate(-10deg)}}
-@keyframes det-flick{0%,100%{opacity:1}50%{opacity:.55}}
-.det-scroll::-webkit-scrollbar{width:8px}
-.det-scroll::-webkit-scrollbar-thumb{background:#8f2a2066;border-radius:4px}
-`
-  document.head.appendChild(s)
-}
-
-// Full-screen noir modal shell. Content is a paper sheet on dark felt.
-export function NoirModal({ title, subtitle, onClose, children, accent = NOIR.crimson }: {
-  title: string
-  subtitle?: string
-  onClose: () => void
-  children: React.ReactNode
-  accent?: string
+/** A panel that slides over the board. Escape or the X closes it. */
+export function Sheet({ title, subtitle, img, tone, onClose, children }: {
+  title: string; subtitle?: string; img?: string; tone?: string; onClose: () => void; children: React.ReactNode
 }) {
-  ensureStyles()
+  const box = useRef<HTMLElement>(null)
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null
+    box.current?.focus()
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
+    window.addEventListener('keydown', key)
+    return () => { window.removeEventListener('keydown', key); before?.focus?.() }
+  }, [])
   return (
-    <div style={{
-      position: 'absolute', inset: 0, zIndex: 50,
-      background: 'radial-gradient(ellipse at 50% 0%, rgba(40,30,18,0.75), rgba(6,5,4,0.92))',
-      display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-      padding: '16px 12px', overflowY: 'auto',
-    }} className="det-scroll">
-      <div style={{
-        width: '100%', maxWidth: 440,
-        background: `linear-gradient(170deg, ${NOIR.paper}, ${NOIR.paperDim})`,
-        borderRadius: 10, padding: '0 0 18px',
-        boxShadow: '0 24px 60px rgba(0,0,0,0.6), 0 0 0 1px rgba(0,0,0,0.3)',
-        animation: 'det-in 0.28s ease-out',
-        position: 'relative',
-      }}>
-        {/* header */}
-        <div style={{
-          padding: '14px 16px 12px', borderBottom: `2px solid ${accent}`,
-          display: 'flex', alignItems: 'flex-start', gap: 10,
-        }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontFamily: 'Georgia, serif', fontSize: 19, fontWeight: 700, color: NOIR.ink, lineHeight: 1.2 }}>
-              {title}
-            </div>
-            {subtitle && (
-              <div style={{ fontFamily: '"Courier New", monospace', fontSize: 11, color: NOIR.inkSoft, marginTop: 3 }}>
-                {subtitle}
-              </div>
-            )}
-          </div>
-          <button type="button" onClick={onClose} style={{
-            ...TAP, width: 30, height: 30, borderRadius: 15,
-            background: 'rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <X size={16} color={NOIR.ink} />
-          </button>
-        </div>
-        <div style={{ padding: '14px 16px 0' }}>{children}</div>
+    <div className="ta-veil" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <section className="ta-sheet" ref={box} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
+        style={{ '--tone': tone, outline: 'none' } as React.CSSProperties}>
+        <header className="ta-head">
+          {img && <img src={objectUrl(img)} alt="" />}
+          <div><h2>{title}</h2>{subtitle && <span>{subtitle}</span>}</div>
+          <button type="button" className="ta-icon" onClick={onClose} aria-label="Đóng"><X size={22} /></button>
+        </header>
+        <div className="ta-body">{children}</div>
+      </section>
+    </div>
+  )
+}
+
+export function Tip({ kind, children }: { kind?: 'good' | 'bad'; children: React.ReactNode }) {
+  const Icon = kind === 'good' ? CircleCheck : kind === 'bad' ? TriangleAlert : Lightbulb
+  return <div className={`ta-tip ${kind ?? ''}`} role={kind ? 'status' : undefined}><Icon size={19} /><div>{children}</div></div>
+}
+
+/** Analog clock for an hour like "18:00". */
+export function Clock({ hour, size, color = '#b9781b' }: { hour: number; size: number; color?: string }) {
+  const a = ((hour % 12) / 12) * Math.PI * 2
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
+      <circle cx="50" cy="50" r="46" fill="#fffdf4" stroke={color} strokeWidth="7" />
+      {Array.from({ length: 12 }, (_, i) => {
+        const t = (i / 12) * Math.PI * 2
+        const r = i % 3 ? 37 : 33
+        return <line key={i} x1={50 + Math.sin(t) * r} y1={50 - Math.cos(t) * r} x2={50 + Math.sin(t) * 40} y2={50 - Math.cos(t) * 40} stroke="#5b4a35" strokeWidth={i % 3 ? 2 : 4} />
+      })}
+      <line x1="50" y1="50" x2={50 + Math.sin(a) * 21} y2={50 - Math.cos(a) * 21} stroke="#2a2017" strokeWidth="7" strokeLinecap="round" />
+      <line x1="50" y1="50" x2="50" y2="17" stroke="#2a2017" strokeWidth="4" strokeLinecap="round" />
+      <circle cx="50" cy="50" r="5" fill={color} />
+    </svg>
+  )
+}
+
+/** Picture of any value: room photo, object photo, clock or motive icon. */
+export function Pic({ cat, value, size }: { cat: Category; value: NamedValue; size: number }) {
+  const Icon = value.icon ? ICONS[value.icon] : null
+  return (
+    <span className="ta-pic" style={{ width: size, height: size, background: value.pano ? '#333' : `${CAT_COLOR[cat]}1f` }}>
+      {value.pano ? <img src={roomUrl(value.pano)} alt="" style={{ objectFit: 'cover' }} />
+        : value.img ? <img src={objectUrl(value.img)} alt="" style={{ objectFit: 'contain', padding: size * 0.07 }} />
+          : Icon ? <Icon size={size * 0.62} color={CAT_COLOR[cat]} />
+            : <Clock hour={parseInt(value.name, 10)} size={size * 0.9} />}
+    </span>
+  )
+}
+
+/** Tappable list of values with pictures. */
+export function ValuePicker({ cat, values, picked, onPick }: {
+  cat: Category; values: NamedValue[]; picked?: number; onPick: (i: number) => void
+}) {
+  return (
+    <div className="ta-vals" style={{ '--c': CAT_COLOR[cat] } as React.CSSProperties}>
+      {values.map((v, i) => (
+        <button key={v.name} type="button" className="ta-val" aria-pressed={picked === i} onClick={() => onPick(i)}>
+          <Pic cat={cat} value={v} size={60} />{v.name}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function ClueSlip({ c, clue, source }: { c: CaseData; clue: Clue; source?: string }) {
+  return (
+    <div className="ta-slip">
+      <div className="ta-refs">{refsOf(clue).map((r, i) => <Pic key={i} cat={r.cat} value={c.values[r.cat][r.val]} size={44} />)}</div>
+      <p>{clueText(c, clue)}{source && <small>{source}</small>}</p>
+    </div>
+  )
+}
+
+export function NoteSlip({ note, source }: { note: CodeNote; source?: string }) {
+  const { digits, exact, misplaced } = note.hint
+  return (
+    <div className="ta-slip">
+      <StickyNote size={26} color="#b9781b" style={{ flex: 'none' }} />
+      <div style={{ flex: 1 }}>
+        <div className="ta-digits">{digits.map((d, i) => <b key={i}>{d}</b>)}</div>
+        <p style={{ marginTop: 7 }}>
+          {exact + misplaced === 0 ? 'Không số nào có trong mã.' : <><b>{exact}</b> số đúng chỗ, <b>{misplaced}</b> số có trong mã nhưng sai chỗ.</>}
+          {source && <small>{source}</small>}
+        </p>
       </div>
     </div>
   )
 }
 
-export function Stamp({ text, color = NOIR.green }: { text: string; color?: string }) {
-  ensureStyles()
-  return (
-    <div style={{
-      display: 'inline-block', padding: '6px 14px', border: `3px solid ${color}`,
-      borderRadius: 6, color, fontFamily: '"Courier New", monospace', fontWeight: 800,
-      fontSize: 16, letterSpacing: 1.5, transform: 'rotate(-10deg)',
-      animation: 'det-stamp 0.5s ease-out', textTransform: 'uppercase',
-    }}>{text}</div>
-  )
-}
-
-export function NoirButton({ children, onClick, disabled, kind = 'solid', accent = NOIR.crimson }: {
-  children: React.ReactNode
-  onClick: () => void
-  disabled?: boolean
-  kind?: 'solid' | 'ghost'
-  accent?: string
+export function Dial({ value, max, min = 0, onChange, label }: {
+  value: number; min?: number; max: number; onChange: (v: number) => void; label: string
 }) {
+  const span = max - min + 1
+  const turn = (d: number) => onChange(min + ((value - min + d + span) % span))
   return (
-    <button type="button" disabled={disabled} onClick={onClick} style={{
-      ...TAP,
-      padding: '9px 16px', borderRadius: 7, fontSize: 13, fontWeight: 700,
-      fontFamily: 'Georgia, serif',
-      opacity: disabled ? 0.4 : 1,
-      color: kind === 'solid' ? NOIR.paper : accent,
-      background: kind === 'solid' ? accent : 'transparent',
-      border: kind === 'solid' ? 'none' : `1.5px solid ${accent}`,
-      boxShadow: kind === 'solid' ? '0 2px 8px rgba(0,0,0,0.25)' : 'none',
-    }}>{children}</button>
+    <div className="ta-dial" role="group" aria-label={label}>
+      <button type="button" onClick={() => turn(1)} aria-label={`${label}: tăng`}><ChevronUp /></button>
+      <b aria-live="polite">{value}</b>
+      <button type="button" onClick={() => turn(-1)} aria-label={`${label}: giảm`}><ChevronDown /></button>
+    </div>
   )
 }
