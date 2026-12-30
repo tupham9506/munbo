@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Phaser from 'phaser'
 import { DetectiveScene, type BoardConfig } from './DetectiveScene'
 
@@ -9,6 +9,7 @@ export default function PhaserBoard({ config, onTap, paused }: { config: BoardCo
   const game = useRef<Phaser.Game | null>(null)
   const tap = useRef(onTap)
   const latest = useRef(config)
+  const [lost, setLost] = useState(0)                    // times the phone took WebGL away
   useEffect(() => { tap.current = onTap; latest.current = config })
 
   useEffect(() => {
@@ -29,12 +30,24 @@ export default function PhaserBoard({ config, onTap, paused }: { config: BoardCo
     game.current = g
     const size = new ResizeObserver(() => { if (el.clientWidth && el.clientHeight) g.scale.resize(el.clientWidth * dpr, el.clientHeight * dpr) })
     size.observe(el)
-    return () => { size.disconnect(); scene.current = null; game.current = null; g.destroy(true) }
-  }, [])
+    // iPhones do this when the player switches apps: build the desk again
+    const cv = g.canvas
+    const onLost = () => setLost(n => n + 1)
+    cv?.addEventListener('webglcontextlost', onLost)
+    return () => { cv?.removeEventListener('webglcontextlost', onLost); size.disconnect(); scene.current = null; game.current = null; g.destroy(true) }
+  }, [lost])
 
   useEffect(() => { scene.current?.setConfig(config) }, [config])
-  // nothing on the desk may react while a panel covers it
-  useEffect(() => { if (game.current?.input) game.current.input.enabled = !paused }, [paused])
+  // Under a panel the desk takes no taps and stops drawing, which saves the phone's battery.
+  useEffect(() => {
+    const g = game.current
+    if (!g) return
+    if (g.input) g.input.enabled = !paused
+    if (!paused) { g.loop.wake(); return }
+    // let it finish drawing what it has first
+    const t = setTimeout(() => g.loop.sleep(), 600)
+    return () => clearTimeout(t)
+  }, [paused, lost])
 
   return <div ref={host} style={{ position: 'absolute', inset: 0, touchAction: 'none' }} aria-hidden="true" />
 }

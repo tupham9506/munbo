@@ -1,7 +1,6 @@
 import { faceUrl } from '../assets'
 import { CHAPTERS } from '../content'
-import { CATEGORIES } from '../solver'
-import { CAT_NAME, Pic, Sheet, Tip } from '../ui'
+import { Pic, catName, Sheet, Tip } from '../ui'
 import type { PanelProps } from './types'
 
 export default function CaseFile({ c, g, onClose }: PanelProps) {
@@ -9,9 +8,11 @@ export default function CaseFile({ c, g, onClose }: PanelProps) {
     <Sheet title={c.chapter.title} subtitle={`${c.chapter.place}. Nạn nhân: ${c.chapter.victim}`} img="clipboard" onClose={onClose}>
       <p style={{ fontSize: 16 }}>{c.chapter.intro}</p>
       <Tip>
-        Mỗi nghi phạm ở <b>một nơi</b>, vào <b>một giờ</b>, có <b>một động cơ</b> và mang <b>một hung khí</b>. Không ai trùng ai.
-        Hung thủ là người ở đúng hiện trường.
+        {c.rules.moves
+          ? <>Mỗi nghi phạm <b>rời một nơi</b>, <b>đến một nơi</b> ngay cạnh, vào <b>một giờ</b>, có <b>một động cơ</b> và mang <b>một hung khí</b>. Không ai trùng ai. Hung thủ là người đã đến hiện trường.</>
+          : <>Mỗi nghi phạm ở <b>một nơi</b>, vào <b>một giờ</b>, có <b>một động cơ</b> và mang <b>một hung khí</b>. Không ai trùng ai. Hung thủ là người ở đúng hiện trường.</>}
       </Tip>
+      {c.rules.accomplice && <Tip kind="bad">Vụ này có <b>đồng phạm</b>: một người nữa bao che cho hung thủ. Cả hai đều nói dối trong mọi câu.</Tip>}
       <section>
         <h3 className="ta-sub">{c.n} nghi phạm</h3>
         <div className="ta-people">
@@ -20,9 +21,9 @@ export default function CaseFile({ c, g, onClose }: PanelProps) {
           ))}
         </div>
       </section>
-      {CATEGORIES.map(cat => (
+      {c.cats.filter(cat => cat !== 'before').map(cat => (
         <section key={cat}>
-          <h3 className="ta-sub">{CAT_NAME[cat]}</h3>
+          <h3 className="ta-sub">{cat === 'location' ? 'Nơi' : catName(c, cat)}</h3>
           <div className="ta-vals">
             {c.values[cat].map(v => <div className="ta-val" key={v.name}><Pic cat={cat} value={v} size={64} />{v.name}</div>)}
           </div>

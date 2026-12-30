@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CAMPAIGN_SIZES, auditCase, claimText, clueText, evidenceSoFar, findHint, generateCase, tuningFor,
+  CAMPAIGN_SIZES, TOOLS, auditCase, claimText, clueText, evidenceSoFar, findHint, generateCase, rulesFor, tornText,
   type CaseData, type DetRole,
 } from './case'
 import { CHAPTERS, DEFAULT_TIMES } from './content'
 import {
-  allCodes, codesMatching, decipher, makePrints, makeSafe, plainLetters, printDiff, scoreGuess,
+  allCodes, codesMatching, decipher, lettersFor, machineCode, makePrints, makeSafe, plainLetters, printDiff, scoreGuess,
 } from './minigames'
 import { ICONS } from './icons'
 import { makeRng } from './rng'
 import {
-  CATEGORIES, clueHolds, isSolved, solve, solveCase, claimHolds,
+  CATEGORIES, categoriesFor, clueHolds, isSolved, solve, solveCase, claimHolds,
   type AttrRef, type Category, type Clue, type Evidence, type Solution, type Statement,
 } from './solver'
 
@@ -24,21 +24,23 @@ function permutations(n: number): number[][] {
 }
 function allGrids(n: number): Solution[] {
   const ps = permutations(n)
-  return ps.flatMap(location => ps.flatMap(time => ps.flatMap(motive => ps.map(weapon => ({ location, time, motive, weapon })))))
+  return ps.flatMap(location => ps.flatMap(time => ps.flatMap(motive => ps.map(weapon => ({ location, time, motive, weapon, before: [] })))))
 }
 const gridKey = (s: Solution) => CATEGORIES.map(c => s[c].join('')).join('|')
 
-function randomClue(n: number, rng: ReturnType<typeof makeRng>): Clue {
-  const ref = (): AttrRef => ({ cat: rng.pick(CATEGORIES), val: rng.int(0, n - 1) })
+function randomClue(n: number, rng: ReturnType<typeof makeRng>, moves = false): Clue {
+  const cats = categoriesFor(moves)
+  const ref = (): AttrRef => ({ cat: rng.pick(cats), val: rng.int(0, n - 1) })
   const atom = () => ({ suspect: rng.int(0, n - 1), ...ref() })
-  switch (rng.int(0, 6)) {
+  switch (rng.int(0, moves ? 8 : 6)) {
     case 0: return { kind: 'pos', ...atom() }
     case 1: return { kind: 'neg', ...atom() }
     case 2: return { kind: 'same', a: ref(), b: ref() }
     case 3: return { kind: 'diff', a: ref(), b: ref() }
     case 4: return { kind: 'order', first: ref(), then: ref() }
     case 5: return { kind: 'between', lo: ref(), mid: ref(), hi: ref() }
-    default: return { kind: 'either', a: atom(), b: atom() }
+    case 6: return { kind: 'either', a: atom(), b: atom() }
+    default: return { kind: 'trail', a: ref(), b: ref() }
   }
 }
 
@@ -77,17 +79,49 @@ describe('solver agrees with brute force', () => {
   })
 })
 
+describe('solver with moving suspects and an accomplice', () => {
+  const perms = permutations(3)
+  const doors = [0b110, 0b101, 0b011]        // three rooms in a ring
+  const grids = allGrids(3).flatMap(g => perms
+    .filter(before => before.every((p, s) => p !== g.location[s]))
+    .map(before => ({ ...g, before })))
+  const run = (seed: string, rounds: number) => {
+    const rng = makeRng(seed)
+    for (let t = 0; t < rounds; t++) {
+      const clues = Array.from({ length: rng.int(1, 6) }, () => randomClue(3, rng, true))
+      const statements: Statement[] = Array.from({ length: rng.int(0, 5) }, () => {
+        const base = randomClue(3, rng, true)
+        const claim = base.kind === 'pos' || base.kind === 'neg' || base.kind === 'same' || base.kind === 'diff'
+          ? base : { kind: rng.pick(['accuse', 'vouch', 'liar'] as const), target: rng.int(0, 2) }
+        return { speaker: rng.int(0, 2), claim }
+      })
+      const crimeLocation = rng.next() < 0.6 ? rng.int(0, 2) : undefined
+      const pairs = [0, 1, 2].flatMap(k => [0, 1, 2].filter(a => a !== k).map(a => [k, a]))
+      const fits = grids.filter(g => clues.every(c => clueHolds(c, g)))
+      const expected = pairs.flatMap(([k, a]) => fits
+        .filter(g => (crimeLocation === undefined || g.location[k] === crimeLocation)
+          && statements.every(s => claimHolds(s.claim, g, k, a) === (s.speaker !== k && s.speaker !== a)))
+        .map(g => `${k}${a}${gridKey(g)}`)).sort()
+      const got = solveCase({ n: 3, clues, statements, crimeLocation, doors, hasAccomplice: true }, Infinity)
+        .map(v => `${v.culprit}${v.accomplice}${gridKey(v.solution)}`).sort()
+      expect(got).toEqual(expected)
+    }
+  }
+  it('agrees with brute force: 300 random cases', () => run('both', 300))
+})
+
 // ── Real cases, at every size and in every chapter ─────────────────
 const cases: CaseData[] = [4, 5, 6].flatMap(n =>
   CHAPTERS.flatMap((_, ch) => [0, 1, 2, 3].map(k => generateCase(`t${n}-${ch}-${k}`, ch, n))))
 const evidence = (c: CaseData): Evidence => ({
   n: c.n, clues: c.clues.map(b => b.clue), statements: c.statements, crimeLocation: c.crimeLocation,
+  doors: c.doors, hasAccomplice: c.accomplice >= 0,
 })
 const minus = <T,>(list: readonly T[], i: number) => list.filter((_, k) => k !== i)
 const each = (fn: (c: CaseData) => void) => () => { for (const c of cases) fn(c) }
 
 describe(`generated cases (${cases.length} cases)`, () => {
-  it('facts are true, the killer always lies, exactly one answer', each(c => {
+  it('facts are true, the guilty always lie, exactly one answer', each(c => {
     expect(auditCase(c), c.seed).toEqual([])
     expect(c.solution.location[c.culprit]).toBe(c.crimeLocation)
   }))
@@ -114,13 +148,15 @@ describe(`generated cases (${cases.length} cases)`, () => {
   it('each detective has room clues, safe clues and at least one witness', each(c => {
     for (const role of ['A', 'B'] as DetRole[]) {
       const mine = c.clues.filter(b => b.owner === role)
-      expect(mine.filter(b => b.hiding.in === 'safe')).toHaveLength(tuningFor(c.n).safeClues)
+      expect(mine.filter(b => b.hiding.in === 'safe')).toHaveLength(c.tuning.safeClues)
       expect(mine.some(b => b.hiding.in === 'room')).toBe(true)
       expect(c.statements.some(s => c.interviewer[s.speaker] === role)).toBe(true)
       // no two of my clues share a hiding spot, and every spot exists
       const spots = [
         ...mine.flatMap(b => b.hiding.in === 'room' ? [`${b.hiding.room}/${b.hiding.spot}`] : []),
         ...c.notes.filter(x => x.owner === role).map(x => `${x.room}/${x.spot}`),
+        ...c.tools.filter(x => x.owner === role).map(x => `${x.room}/${x.spot}`),
+        ...c.clues.flatMap(b => b.hiding.in === 'torn' ? [`${b.hiding[role].room}/${b.hiding[role].spot}`] : []),
       ]
       expect(spots.every(x => /^[0-5]\/[0-3]$/.test(x))).toBe(true)
       expect(new Set(spots).size).toBe(spots.length)
@@ -128,11 +164,38 @@ describe(`generated cases (${cases.length} cases)`, () => {
     }
   }))
   it('the interrogation carries the case', each(c => {
-    expect(c.statements.length).toBeGreaterThanOrEqual(tuningFor(c.n).minClaims)
-    expect(c.statements.some(s => s.claim.kind === 'accuse' || s.claim.kind === 'vouch')).toBe(true)
+    expect(c.statements.length).toBeGreaterThanOrEqual(c.tuning.minClaims)
+    expect(c.statements.some(s => ['accuse', 'vouch', 'liar'].includes(s.claim.kind))).toBe(true)
   }))
   it('uses a mix of clue kinds', each(c => {
     expect(new Set(c.clues.map(b => b.clue.kind)).size).toBeGreaterThanOrEqual(3)
+  }))
+  it('every locked clue has its tool on the other side, and no tool is useless', each(c => {
+    const needed = c.clues.flatMap(b => b.hiding.in === 'room' && b.hiding.tool ? [{ tool: b.hiding.tool, owner: b.owner }] : [])
+    expect(needed.length).toBeGreaterThanOrEqual(2)
+    expect(c.tools.map(t => t.id).sort()).toEqual(needed.map(x => x.tool).sort())
+    expect(new Set(c.tools.map(t => t.id)).size).toBe(c.tools.length)
+    for (const x of needed) expect(c.tools.find(t => t.id === x.tool)!.owner).not.toBe(x.owner)
+  }))
+  it('torn clues are split so that both halves are needed', each(c => {
+    const torn = c.clues.filter(b => b.owner === 'both')
+    expect(torn).toHaveLength(c.tuning.torn)
+    for (const b of torn) {
+      expect(b.hiding.in).toBe('torn')
+      const { A, B } = tornText(c, b.clue)
+      const whole = `${A.replace('…', '')} ${B.replace('…', '')}`
+      expect(whole).toBe(clueText(c, b.clue))
+    }
+  }))
+  it('chapters follow their rules', each(c => {
+    const rules = rulesFor(CHAPTERS.indexOf(c.chapter))
+    expect(c.rules).toEqual(rules)
+    expect(c.accomplice >= 0).toBe(rules.accomplice)
+    expect(c.accomplice).not.toBe(c.culprit)
+    expect(c.solution.before).toHaveLength(rules.moves ? c.n : 0)
+    expect(c.clues.some(b => b.clue.kind === 'trail')).toBe(rules.moves)
+    expect(c.clues.filter(b => b.hiding.in === 'machine')).toHaveLength(rules.machine ? 2 : 0)
+    if (rules.accomplice) expect(c.statements.some(s => s.speaker === c.accomplice)).toBe(true)
   }))
   it('is identical for both players', () => {
     expect(generateCase('same', 2, 5)).toEqual(generateCase('same', 2, 5))
@@ -214,6 +277,20 @@ describe('safe', () => {
   })
 })
 
+describe('letters and the machine', () => {
+  it('stay the same for a room and never line up by themselves', () => {
+    expect(lettersFor('R1')).toEqual(lettersFor('R1'))
+    for (let i = 0; i < 200; i++) {
+      const l = lettersFor(`room${i}`)
+      expect(new Set(l.hour).size).toBe(4)
+      expect(new Set(l.seal).size).toBe(4)
+      const code = machineCode(l)
+      expect(code).not.toEqual(l.hour)
+      code.forEach((h, k) => expect(l.seal[l.hour.indexOf(h)]).toBe(l.drawers[k]))
+    }
+  })
+})
+
 describe('fingerprints', () => {
   it('exactly one archive print matches; the rest differ a little', () => {
     for (let i = 0; i < 40; i++) {
@@ -236,6 +313,7 @@ describe('content', () => {
       ...ch.places.flatMap(p => p.spots.map(s => `objects/${s.img}.webp`)),
       ...ch.weapons.map(w => `objects/${w.img}.webp`),
       ...ch.suspects.map(s => `people/${s.face}.webp`),
+      ...Object.values(TOOLS).map(t => `objects/${t.img}.webp`),
     ]).filter(f => !PICTURES.has(`/public/assets/detective/${f}`))
     expect(missing).toEqual([])
   })

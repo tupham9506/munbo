@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Clock, Dial, NoteSlip, Pic, Sheet, Tip } from '../ui'
 import { decipher, makePrints } from '../minigames'
 import { noteFound } from '../state'
+import { useDraft } from '../draft'
 import Fingerprint from '../Fingerprint'
 import type { PanelProps } from './types'
 
@@ -9,7 +10,7 @@ import type { PanelProps } from './types'
 
 export function CipherPanel({ c, g, role, partner, patch, onClose }: PanelProps) {
   const { key, numbers } = c.cipher
-  const [guess, setGuess] = useState<number[]>(() => key.map(() => 1))
+  const [guess, setGuess] = useDraft({ g, role }, 'cipher', key.map(() => 1))
   const [wrong, setWrong] = useState<number | null>(null)
   const other = partner || 'đồng đội'
   const text = decipher(numbers, guess)
@@ -21,7 +22,7 @@ export function CipherPanel({ c, g, role, partner, patch, onClose }: PanelProps)
     <Sheet title="Bức điện mật" subtitle="Tìm ra hiện trường vụ án" img="vintage_radio_transceiver" tone="#7a5a1e" onClose={onClose}>
       {g.cipherSolved ? (
         <>
-          <Tip kind="good">Đã giải: vụ án xảy ra ở <b>{c.places[c.crimeLocation].name}</b>. Người ở đó chính là hung thủ.</Tip>
+          <Tip kind="good">Đã giải: vụ án xảy ra ở <b>{c.places[c.crimeLocation].name}</b>. Người {c.rules.moves ? 'đến' : 'ở'} đó chính là hung thủ.</Tip>
           <div style={{ display: 'flex', justifyContent: 'center' }}><Pic cat="location" value={c.places[c.crimeLocation]} size={260} /></div>
         </>
       ) : role === 'A' ? (
@@ -64,7 +65,7 @@ export function CipherPanel({ c, g, role, partner, patch, onClose }: PanelProps)
 
 export function ChestPanel({ c, g, role, partner, patch, onClose }: PanelProps) {
   const { code } = c.safe
-  const [dial, setDial] = useState<number[]>(() => code.map((_, i) => i))
+  const [dial, setDial] = useDraft({ g, role }, 'chest', code.map((_, i) => i))
   const [wrong, setWrong] = useState('')
   const count = (r: string) => c.notes.filter((x, i) => x.owner === r && noteFound(c, g, i)).length
   const all = (r: string) => c.notes.filter(x => x.owner === r).length

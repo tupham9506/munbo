@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react'
-import { ChevronDown, ChevronUp, CircleCheck, Lightbulb, StickyNote, TriangleAlert, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, CircleCheck, Lightbulb, LogIn, LogOut, StickyNote, TriangleAlert, X } from 'lucide-react'
 import { objectUrl, roomUrl } from './assets'
-import { clueText, refsOf, type CaseData, type CodeNote, type NamedValue } from './case'
+import { clueText, refsOf, tornText, type CaseData, type CodeNote, type DetRole, type NamedValue } from './case'
 import { ICONS } from './icons'
 import type { Category, Clue } from './solver'
 
-export const CAT_COLOR: Record<Category, string> = { location: '#1f8a7a', time: '#b9781b', motive: '#8046b8', weapon: '#b3352a' }
-export const CAT_NAME: Record<Category, string> = { location: 'Nơi', time: 'Giờ', motive: 'Động cơ', weapon: 'Hung khí' }
+export const CAT_COLOR: Record<Category, string> = { location: '#1f8a7a', time: '#b9781b', motive: '#8046b8', weapon: '#b3352a', before: '#5f6b2e' }
+const CAT_NAME: Record<Category, string> = { location: 'Nơi', time: 'Giờ', motive: 'Động cơ', weapon: 'Hung khí', before: 'Nơi rời đi' }
+export const catName = (c: CaseData, cat: Category) => (cat === 'location' && c.rules.moves ? 'Nơi đến' : CAT_NAME[cat])
 
 /** A panel that slides over the board. Escape or the X closes it. */
 export function Sheet({ title, subtitle, img, tone, onClose, children }: {
@@ -60,8 +61,10 @@ export function Clock({ hour, size, color = '#b9781b' }: { hour: number; size: n
   )
 }
 
-/** Picture of any value: room photo, object photo, clock or motive icon. */
-export function Pic({ cat, value, size }: { cat: Category; value: NamedValue; size: number }) {
+/** Picture of any value: room photo, object photo, clock or motive icon.
+ *  `moves` adds an arrow that tells the place someone left from the place they went to. */
+export function Pic({ cat, value, size, moves }: { cat: Category; value: NamedValue; size: number; moves?: boolean }) {
+  const Dir = cat === 'before' ? LogOut : LogIn
   const Icon = value.icon ? ICONS[value.icon] : null
   return (
     <span className="ta-pic" style={{ width: size, height: size, background: value.pano ? '#333' : `${CAT_COLOR[cat]}1f` }}>
@@ -69,6 +72,7 @@ export function Pic({ cat, value, size }: { cat: Category; value: NamedValue; si
         : value.img ? <img src={objectUrl(value.img)} alt="" style={{ objectFit: 'contain', padding: size * 0.07 }} />
           : Icon ? <Icon size={size * 0.62} color={CAT_COLOR[cat]} />
             : <Clock hour={parseInt(value.name, 10)} size={size * 0.9} />}
+      {moves && value.pano && <span className="ta-dir" style={{ background: CAT_COLOR[cat] }}><Dir size={Math.max(10, size * 0.27)} strokeWidth={2.8} /></span>}
     </span>
   )
 }
@@ -91,10 +95,16 @@ export function ValuePicker({ cat, values, picked, onPick }: {
 export function ClueSlip({ c, clue, source }: { c: CaseData; clue: Clue; source?: string }) {
   return (
     <div className="ta-slip">
-      <div className="ta-refs">{refsOf(clue).map((r, i) => <Pic key={i} cat={r.cat} value={c.values[r.cat][r.val]} size={44} />)}</div>
+      <div className="ta-refs">{refsOf(clue).map((r, i) => <Pic key={i} cat={r.cat} value={c.values[r.cat][r.val]} size={44} moves={c.rules.moves} />)}</div>
       <p>{clueText(c, clue)}{source && <small>{source}</small>}</p>
     </div>
   )
+}
+
+/** Your half of a torn clue, or the whole clue once both halves are found. */
+export function TornSlip({ c, clue, role, whole, partner }: { c: CaseData; clue: Clue; role: DetRole; whole: boolean; partner: string }) {
+  if (whole) return <ClueSlip c={c} clue={clue} source="Thư xé đôi, đã ghép đủ hai nửa" />
+  return <div className={`ta-half ${role}`}>{tornText(c, clue)[role]}<small>Thư bị xé. {partner} sẽ tìm thấy nửa kia.</small></div>
 }
 
 export function NoteSlip({ note, source }: { note: CodeNote; source?: string }) {

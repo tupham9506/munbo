@@ -18,6 +18,33 @@ void main(){
   c = vec4(mix(vec3(g), col, .9) * vec3(.86, .8, .74), 1.);   // evening light
 }`
 
+interface Viewer { cv: HTMLCanvasElement; gl: WebGL2RenderingContext | null; lens: WebGLUniformLocation | null; look: WebGLUniformLocation | null }
+let shared: Viewer | null = null
+
+/** Safari allows only a few WebGL canvases and then kills the oldest, so all rooms use the same one. */
+function viewer(): Viewer {
+  if (shared?.gl && !shared.gl.isContextLost()) return shared
+  const cv = document.createElement('canvas')
+  const gl = cv.getContext('webgl2', { antialias: false })
+  shared = { cv, gl, lens: null, look: null }
+  if (!gl) return shared
+  const prog = gl.createProgram()
+  for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
+    const sh = gl.createShader(type)!
+    gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(prog, sh)
+  }
+  gl.linkProgram(prog)
+  gl.useProgram(prog)
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+  const p = gl.getAttribLocation(prog, 'p')
+  gl.enableVertexAttribArray(p)
+  gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
+  shared.lens = gl.getUniformLocation(prog, 'lens')
+  shared.look = gl.getUniformLocation(prog, 'look')
+  return shared
+}
+
 /** Where each hiding place stands: evenly around the visitor, near the floor. */
 const spotAt = (i: number) => ({ yaw: 0.08 + i * (Math.PI / 2) + [0, -0.3, 0.2, 0.15][i % 4], pitch: [-0.3, -0.4, -0.34, -0.44][i % 4] })
 
@@ -38,35 +65,25 @@ export default function PanoRoom({ place, searched, progress, result, onSearch, 
   const view = useRef({ yaw: 0, pitch: -0.12, dragged: false })
   const redraw = useRef<() => void>(() => {})
   const [flat, setFlat] = useState(false)
+  const [lost, setLost] = useState(0)                    // times the phone took WebGL away
 
   useEffect(() => {
     const el = box.current!
-    // a fresh canvas each time: a canvas whose WebGL was released cannot be used again
-    const cv = document.createElement('canvas')
+    const { cv, gl, lens: lensLoc, look: lookLoc } = viewer()
     el.prepend(cv)
-    const gl = cv.getContext('webgl2', { antialias: false })
     let raf = 0, ready = false, dead = false
-    let lensLoc: WebGLUniformLocation | null = null, lookLoc: WebGLUniformLocation | null = null
+    let photo: WebGLTexture | null = null
+    // iPhones do this when the player switches apps: start over with a new canvas
+    const onLost = () => { if (!dead) setLost(n => n + 1) }
+    cv.addEventListener('webglcontextlost', onLost)
 
     if (gl) {
-      const prog = gl.createProgram()
-      for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
-        const sh = gl.createShader(type)!
-        gl.shaderSource(sh, src); gl.compileShader(sh); gl.attachShader(prog, sh)
-      }
-      gl.linkProgram(prog)
-      gl.useProgram(prog)
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-      const p = gl.getAttribLocation(prog, 'p')
-      gl.enableVertexAttribArray(p)
-      gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0)
-      lensLoc = gl.getUniformLocation(prog, 'lens')
-      lookLoc = gl.getUniformLocation(prog, 'look')
+      gl.clear(gl.COLOR_BUFFER_BIT)                      // no glimpse of the room before
       const img = new Image()
       img.onload = () => {
         if (dead) return
-        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+        photo = gl.createTexture()
+        gl.bindTexture(gl.TEXTURE_2D, photo)
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, img)
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
@@ -152,10 +169,11 @@ export default function PanoRoom({ place, searched, progress, result, onSearch, 
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
       window.removeEventListener('keydown', key)
-      gl?.getExtension('WEBGL_lose_context')?.loseContext()
+      cv.removeEventListener('webglcontextlost', onLost)
+      gl?.deleteTexture(photo)
       cv.remove()
     }
-  }, [place.pano])
+  }, [place.pano, lost])
 
   const turnTo = (i: number) => {
     // take the short way round

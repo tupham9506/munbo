@@ -5,6 +5,8 @@ import { CAMPAIGN_SIZES, type DetRole, type Difficulty } from './case'
 import { CAMPAIGN_TITLE, CHAPTERS } from './content'
 import type { RoomState } from './state'
 
+const NEWS = ['Đồ vật phải kết hợp', 'Nghi phạm di chuyển trong đêm', 'Hung thủ có đồng phạm', 'Vừa di chuyển, vừa có đồng phạm', 'Cần vật chứng của cả bốn vụ']
+
 const LEVELS: { id: Difficulty; name: string; note: string }[] = [
   { id: 'easy', name: 'Dễ', note: '4 đến 5 nghi phạm' },
   { id: 'medium', name: 'Vừa', note: '4 đến 6 nghi phạm' },
@@ -58,6 +60,7 @@ export default function Lobby({ room, role, roomId, onStart }: {
                 {i > newest && <Lock size={20} />}
                 <b>{i + 1}. {ch.title}</b>
                 <span>{i > newest ? 'Phá vụ trước để mở' : `${ch.place}, ${CAMPAIGN_SIZES[level][i]} nghi phạm`}</span>
+                {i <= newest && <span style={{ color: '#ffd98a' }}>{NEWS[i]}</span>}
                 {room.stars[`c${i}`] && <Stars n={room.stars[`c${i}`]} />}
               </div>
             </button>

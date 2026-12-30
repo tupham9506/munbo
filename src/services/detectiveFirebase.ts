@@ -27,6 +27,10 @@ export function onDetectiveRoom(roomId: string, cb: (s: RoomState) => void): () 
   return onValue(room(roomId), snap => cb(readRoom(snap.val())))
 }
 
+/** Whether this device is connected to the database right now. */
+export const onConnection = (cb: (on: boolean) => void): (() => void) =>
+  onValue(ref(db, '.info/connected'), snap => cb(snap.val() !== false))
+
 /**
  * Start a case, unless the partner already started another one:
  * `replacing` is the seed this player saw when pressing the button.

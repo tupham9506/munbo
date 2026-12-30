@@ -39,7 +39,7 @@ export default function App() {
       {page.game === 'puzzle'
         ? <PuzzleGame roomId={page.roomId} playerName={page.playerName} onExit={() => setPage({ name: 'home' })} />
         : page.game === 'detective'
-          ? <DetectiveGame roomId={page.roomId} playerName={page.playerName} onExit={() => setPage({ name: 'home' })} />
+          ? <DetectiveGame roomId={page.roomId} playerName={page.playerName} onExit={() => setPage({ name: 'home' })} onRename={playerName => setPage({ ...page, playerName })} />
           : <TuLayGame roomId={page.roomId} playerName={page.playerName} />
       }
     </div>

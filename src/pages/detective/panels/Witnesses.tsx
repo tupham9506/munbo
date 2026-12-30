@@ -13,7 +13,9 @@ export default function Witnesses({ c, g, role, partner, patch, onClose }: Panel
   const other = partner || 'Đồng đội'
   return (
     <Sheet title="Phòng thẩm vấn" subtitle="Mỗi người lấy lời khai của một nửa nghi phạm" img="portable_cassette_player" tone="#5d3f86" onClose={onClose}>
-      <Tip><b>Hung thủ nói dối trong mọi câu. Người vô tội luôn nói thật.</b> Đọc lời khai cho nhau và tìm người mà mọi câu đều phải sai.</Tip>
+      {c.rules.accomplice
+        ? <Tip kind="bad"><b>Có hai kẻ nói dối: hung thủ và người bao che. Cả hai nói dối trong mọi câu, những người còn lại luôn nói thật.</b> “Vô tội” nghĩa là không thuộc hai người đó.</Tip>
+        : <Tip><b>Hung thủ nói dối trong mọi câu. Người vô tội luôn nói thật.</b> Đọc lời khai cho nhau và tìm người mà mọi câu đều phải sai.</Tip>}
       <div style={{ display: 'grid', gap: 13, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 400px), 1fr))' }}>
         {c.suspects.map((s, i) => {
           const said = c.statements.filter(x => x.speaker === i)

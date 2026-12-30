@@ -9,12 +9,12 @@ import Phaser from 'phaser'
 export type CardState = 'open' | 'locked' | 'done'
 export interface BoardCard { id: string; title: string; note: string; img: string; tone: string; state: CardState; x: number; y: number; tilt: number }
 export interface BoardPerson { face: string; name: string; trust: 0 | 1 | 2 }
-export interface BoardConfig { wood: string; cards: BoardCard[]; people: BoardPerson[]; links: [string, string][] }
+export interface BoardConfig { wood: string; cards: BoardCard[]; people: BoardPerson[]; links: [string, string][]; height: number }
 
-export const WORLD = { w: 1080, h: 1290 }
+const WORLD_W = 1080
 const CARD = { w: 300, h: 262 }
-const SERIF = 'Georgia, "Noto Serif", serif'
-const SANS = '"Avenir Next", "Segoe UI", Roboto, Arial, sans-serif'
+// the phone's own font, the same as in the panels
+const FONT = '-apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", Roboto, sans-serif'
 const hex = (s: string) => Phaser.Display.Color.HexStringToColor(s).color
 
 export class DetectiveScene extends Phaser.Scene {
@@ -82,7 +82,7 @@ export class DetectiveScene extends Phaser.Scene {
   private fit() {
     const cam = this.cameras.main
     const css = this.scale.width / this.dpr
-    cam.setZoom(Math.min(1.05, Math.max(0.55, css / WORLD.w)) * this.dpr)
+    cam.setZoom(Math.min(1.05, Math.max(0.55, css / WORLD_W)) * this.dpr)
     this.clampCamera()
   }
 
@@ -94,7 +94,7 @@ export class DetectiveScene extends Phaser.Scene {
     const ox = (cam.width - vw) / 2, oy = (cam.height - vh) / 2
     const top = (62 * this.dpr) / cam.zoom, bottom = (92 * this.dpr) / cam.zoom
     const range = (lo: number, hi: number) => (lo <= hi ? [lo, hi] : [(lo + hi) / 2, (lo + hi) / 2])
-    const [x0, x1] = range(0, WORLD.w - vw), [y0, y1] = range(-top, WORLD.h - vh + bottom)
+    const [x0, x1] = range(0, WORLD_W - vw), [y0, y1] = range(-top, (this.config?.height ?? 1290) - vh + bottom)
     return { minX: x0 - ox, maxX: x1 - ox, minY: y0 - oy, maxY: y1 - oy }
   }
 
@@ -125,14 +125,14 @@ export class DetectiveScene extends Phaser.Scene {
     this.layer.removeAll(true)
 
     if (this.textures.exists(config.wood)) {
-      this.layer.add(this.add.tileSprite(WORLD.w / 2, WORLD.h / 2, 5000, 4000, config.wood).setTint(0xb9a48c))
+      this.layer.add(this.add.tileSprite(WORLD_W / 2, config.height / 2, 5000, 5000, config.wood).setTint(0xb9a48c))
     }
     this.layer.add(this.lampLight())
     this.drawStrings(config)
     config.cards.forEach(c => this.layer.add(this.card(c)))
-    const step = Math.min(176, (WORLD.w - 40) / config.people.length)
+    const step = Math.min(176, (WORLD_W - 40) / config.people.length)
     config.people.forEach((p, i) => {
-      this.layer.add(this.person(p, WORLD.w / 2 + (i - (config.people.length - 1) / 2) * step, 1142, [-3, 2, -1.5, 3, -2, 1.5][i % 6], step - 14))
+      this.layer.add(this.person(p, WORLD_W / 2 + (i - (config.people.length - 1) / 2) * step, config.height - 148, [-3, 2, -1.5, 3, -2, 1.5][i % 6], step - 14))
     })
   }
 
@@ -147,7 +147,7 @@ export class DetectiveScene extends Phaser.Scene {
       t.context.fillRect(0, 0, 512, 512)
       t.refresh()
     }
-    return this.add.image(WORLD.w / 2, 430, 'lamp').setDisplaySize(1900, 1700)
+    return this.add.image(WORLD_W / 2, 430, 'lamp').setDisplaySize(1900, 1700)
   }
 
   private drawStrings(config: BoardConfig) {
@@ -171,8 +171,8 @@ export class DetectiveScene extends Phaser.Scene {
     this.layer.add(g)
   }
 
-  private text(x: number, y: number, s: string, size: number, color: string, font: string, bold = false, wrap = CARD.w - 24) {
-    return this.add.text(x, y, s, { fontFamily: font, fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center', wordWrap: { width: wrap } })
+  private text(x: number, y: number, s: string, size: number, color: string, bold = false, wrap = CARD.w - 24) {
+    return this.add.text(x, y, s, { fontFamily: FONT, fontSize: size, color, fontStyle: bold ? 'bold' : 'normal', align: 'center', wordWrap: { width: wrap } })
       .setOrigin(0.5, 0).setResolution(Math.min(3, this.dpr * 1.25))
   }
 
@@ -208,8 +208,8 @@ export class DetectiveScene extends Phaser.Scene {
       if (locked) img.setTint(0x55503f).setAlpha(0.75)
       box.add(img)
     }
-    box.add(this.text(0, -h / 2 + 163, c.title, 28, locked ? '#5b5140' : '#2a2017', SERIF, true))
-    box.add(this.text(0, -h / 2 + 200, c.note, 21, locked ? '#5b5140' : '#5f4d36', SANS))
+    box.add(this.text(0, -h / 2 + 163, c.title, 28, locked ? '#5b5140' : '#2a2017', true))
+    box.add(this.text(0, -h / 2 + 200, c.note, 21, locked ? '#5b5140' : '#5f4d36'))
     if (locked) box.add(this.padlock(-h / 2 + 84))
     if (c.state === 'done') box.add(this.stamp(w / 2 - 44, -h / 2 + 40))
     box.add(this.pin(-h / 2 + 4, locked ? 0x8a7a63 : 0xd0392b))
@@ -253,13 +253,13 @@ export class DetectiveScene extends Phaser.Scene {
     box.add(g)
     const ph = h - 56
     if (this.textures.exists(p.face)) box.add(this.picture(p.face, w - 14, ph - 7, true).setPosition(0, -h / 2 + 7 + (ph - 7) / 2))
-    const name = this.text(0, h / 2 - 48, p.name, 17, '#2a2017', SERIF, true, w - 8)
+    const name = this.text(0, h / 2 - 48, p.name, 17, '#2a2017', true, w - 8)
     box.add(name)
     if (p.trust) {
       const color = p.trust === 1 ? 0x2f7d55 : 0xb3352a
       const tag = this.add.graphics()
       tag.fillStyle(color, 1).fillRect(-w / 2 + 7, -h / 2 + ph - 24, w - 14, 24)
-      box.add([tag, this.text(0, -h / 2 + ph - 23, p.trust === 1 ? 'Nói thật' : 'Nói dối', 16, '#ffffff', SANS, true)])
+      box.add([tag, this.text(0, -h / 2 + ph - 23, p.trust === 1 ? 'Nói thật' : 'Nói dối', 16, '#ffffff', true)])
     }
     box.add(this.pin(-h / 2 + 3, 0x2f6db0))
     box.setSize(w, h).setInteractive({ useHandCursor: true })

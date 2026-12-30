@@ -138,3 +138,26 @@ export function makePrints(seed: string, attempt: number, count: number): PrintP
   const mixed = rng.shuffle(archive)
   return { target, archive: mixed, answer: mixed.indexOf(target) }
 }
+
+// ── 4. Letters kept from earlier cases, and the machine in the last one ──
+
+export const SEALS = ['anchor', 'crown', 'feather', 'flame'] as const
+export type Seal = typeof SEALS[number]
+export interface Letters {
+  /** Per earlier case: the wax seal (B can see it) and the postmark hour (A can see it). */
+  seal: Seal[]
+  hour: number[]
+  /** The machine's four drawers, each marked with a seal (A can see them). */
+  drawers: Seal[]
+}
+
+/** The same for the whole campaign, so letters found in one case still fit in the last. */
+export function lettersFor(roomId: string): Letters {
+  const rng = makeRng(`letters:${roomId}`)
+  const seal = rng.shuffle(SEALS)
+  let drawers = rng.shuffle(SEALS)
+  while (drawers.every((d, i) => d === seal[i])) drawers = rng.shuffle(SEALS)
+  return { seal, hour: rng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]).slice(0, 4), drawers }
+}
+/** Hours to set on the drawers, from left to right. */
+export const machineCode = (l: Letters) => l.drawers.map(d => l.hour[l.seal.indexOf(d)])

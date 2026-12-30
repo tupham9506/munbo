@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { generateCase } from './case'
-import { accusationRight, isOpen, markKey, newGame, readRoom, roomProgress, shownMark, spotKey, starsFor, type Mark } from './state'
+import {
+  accusationRight, clueFound, isOpen, markKey, newGame, progressOf, readRoom, roomProgress, shownMark, spotKey, starsFor, toolsFound, type Mark,
+} from './state'
 
 describe('reading a room from the database', () => {
   it('survives empty, broken and old-version data', () => {
@@ -35,32 +37,56 @@ describe('deduction grid', () => {
 })
 
 describe('progress', () => {
-  const c = generateCase('state', 0, 4)
+  const alone = generateCase('state', 0, 4)
+  const last = generateCase('state', 4, 5)
   it('locks open in order', () => {
     const g = newGame('easy', 0, 'state')
-    const open = () => (['lab', 'chest', 'witness', 'accuse'] as const).filter(id => isOpen(g, id))
+    const open = (c = alone) => (['lab', 'chest', 'witness', 'machine', 'accuse'] as const).filter(id => isOpen(c, g, id))
     expect(open()).toEqual([])
     g.cipherSolved = true
     expect(open()).toEqual(['lab', 'chest'])
     g.printSolved = true
     expect(open()).toEqual(['lab', 'chest', 'witness'])
     g.safeSolved = true
-    expect(open()).toEqual(['lab', 'chest', 'witness', 'accuse'])
+    expect(open()).toEqual(['lab', 'chest', 'witness', 'machine', 'accuse'])
+    expect(open(last)).toEqual(['lab', 'chest', 'witness', 'machine'])
+    g.machineSolved = true
+    expect(open(last)).toContain('accuse')
   })
-  it('searching every spot finds everything', () => {
-    const g = newGame('easy', 0, 'state')
-    for (const role of ['A', 'B'] as const) {
-      expect(roomProgress(c, g, role).found).toBe(0)
-      for (let r = 0; r < c.n; r++) for (let s = 0; s < 4; s++) g.searched[spotKey(role, r, s)] = true
-      const p = roomProgress(c, g, role)
-      expect(p.found).toBe(p.total)
+  it('searching and opening everything finds every clue, and nothing less does', () => {
+    for (const c of [alone, last]) {
+      const g = newGame('easy', 0, 'state')
+      for (const role of ['A', 'B'] as const) {
+        expect(roomProgress(c, g, role).found).toBe(0)
+        for (let r = 0; r < c.n; r++) for (let s = 0; s < 4; s++) g.searched[spotKey(role, r, s)] = true
+      }
+      // looking is not enough for locked finds
+      const locked = c.clues.flatMap(b => b.hiding.in === 'room' && b.hiding.tool ? [spotKey(b.owner as 'A' | 'B', b.hiding.room, b.hiding.spot)] : [])
+      expect(progressOf(c, g).foundClues).toHaveLength(c.clues.filter(b => b.hiding.in === 'torn' || (b.hiding.in === 'room' && !b.hiding.tool)).length)
+      expect(toolsFound(c, g)).toHaveLength(locked.length)
+      for (const k of locked) g.opened[k] = true
+      for (const role of ['A', 'B'] as const) { const p = roomProgress(c, g, role); expect(p.found).toBe(p.total) }
+      Object.assign(g, { safeSolved: true, machineSolved: true })
+      expect(progressOf(c, g).foundClues).toHaveLength(c.clues.length)
     }
   })
+  it('one half of a torn clue is not a clue', () => {
+    const g = newGame('easy', 0, 'state')
+    const i = alone.clues.findIndex(b => b.hiding.in === 'torn')
+    const h = alone.clues[i].hiding
+    if (h.in !== 'torn') throw new Error('no torn clue')
+    g.searched[spotKey('A', h.A.room, h.A.spot)] = true
+    expect(clueFound(alone, g, i)).toBe(false)
+    g.searched[spotKey('B', h.B.room, h.B.spot)] = true
+    expect(clueFound(alone, g, i)).toBe(true)
+  })
   it('only the full truth convicts', () => {
-    const u = c.culprit, s = c.solution
-    const right = { suspect: u, weapon: s.weapon[u], motive: s.motive[u], time: s.time[u] }
-    expect(accusationRight(c, right)).toBe(true)
-    for (const k of ['suspect', 'weapon', 'motive', 'time'] as const) expect(accusationRight(c, { ...right, [k]: (right[k] + 1) % c.n })).toBe(false)
+    for (const c of [alone, last]) {
+      const u = c.culprit, s = c.solution
+      const right = { suspect: u, accomplice: c.accomplice, weapon: s.weapon[u], motive: s.motive[u], time: s.time[u] }
+      expect(accusationRight(c, right)).toBe(true)
+      for (const k of ['suspect', 'accomplice', 'weapon', 'motive', 'time'] as const) expect(accusationRight(c, { ...right, [k]: (right[k] + 1) % c.n })).toBe(false)
+    }
   })
   it('stars drop with mistakes but never below one', () => {
     const g = newGame('easy', 0, 's')

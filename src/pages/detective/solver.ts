@@ -7,13 +7,16 @@
 //  well under a millisecond, so cases can be generated on a phone.
 // ═══════════════════════════════════════════════════════════════════
 
-export type Category = 'location' | 'time' | 'motive' | 'weapon'
-export const CATEGORIES: readonly Category[] = ['location', 'time', 'motive', 'weapon']
+/** `before` (the place a suspect left) only exists in cases where people move. */
+export type Category = 'location' | 'time' | 'motive' | 'weapon' | 'before'
+export const CATEGORIES: readonly Category[] = ['location', 'time', 'motive', 'weapon', 'before']
+/** Categories in play: everyone moved through one door, or nobody moved. */
+export const categoriesFor = (moves: boolean): readonly Category[] => (moves ? CATEGORIES : CATEGORIES.slice(0, 4))
 
-const CAT_INDEX: Record<Category, number> = { location: 0, time: 1, motive: 2, weapon: 3 }
-const TIME = CAT_INDEX.time
+const CAT_INDEX: Record<Category, number> = { location: 0, time: 1, motive: 2, weapon: 3, before: 4 }
+const LOCATION = CAT_INDEX.location, TIME = CAT_INDEX.time, BEFORE = CAT_INDEX.before
 
-/** For each category: suspect index → value index (a permutation). */
+/** For each category: suspect index → value index (a permutation). `before` is empty if nobody moves. */
 export type Solution = Record<Category, number[]>
 
 /** "the person who holds value `val` in category `cat`" */
@@ -29,12 +32,14 @@ export type Clue =
   | { kind: 'order'; first: AttrRef; then: AttrRef }
   | { kind: 'between'; lo: AttrRef; mid: AttrRef; hi: AttrRef }
   | { kind: 'either'; a: Atom; b: Atom }
+  | { kind: 'trail'; a: AttrRef; b: AttrRef }   // a went to the very place b had left
 
 /** What a suspect can say. Every kind can be negated exactly. */
 export type Claim =
   | Extract<Clue, { kind: 'pos' | 'neg' | 'same' | 'diff' }>
   | { kind: 'accuse'; target: number }   // "X is the killer"
-  | { kind: 'vouch'; target: number }    // "X is innocent"
+  | { kind: 'vouch'; target: number }    // "X is innocent" (neither killer nor accomplice)
+  | { kind: 'liar'; target: number }     // "X is lying" (killer or accomplice)
 
 export interface Statement { speaker: number; claim: Claim }
 
@@ -55,13 +60,18 @@ export function clueHolds(c: Clue, sol: Solution): boolean {
     }
     case 'either':
       return sol[c.a.cat][c.a.suspect] === c.a.val || sol[c.b.cat][c.b.suspect] === c.b.val
+    case 'trail': return sol.location[holder(sol, c.a)] === sol.before[holder(sol, c.b)]
   }
 }
 
-export function claimHolds(c: Claim, sol: Solution, culprit: number): boolean {
-  if (c.kind === 'accuse') return c.target === culprit
-  if (c.kind === 'vouch') return c.target !== culprit
-  return clueHolds(c, sol)
+/** `accomplice` is -1 when the killer acted alone. */
+export function claimHolds(c: Claim, sol: Solution, culprit: number, accomplice = -1): boolean {
+  switch (c.kind) {
+    case 'accuse': return c.target === culprit
+    case 'vouch': return c.target !== culprit && c.target !== accomplice
+    case 'liar': return c.target === culprit || c.target === accomplice
+    default: return clueHolds(c, sol)
+  }
 }
 
 // ── Candidate grid ─────────────────────────────────────────────────
@@ -72,20 +82,25 @@ const highest = (x: number) => 31 - Math.clz32(x)
 
 class Grid {
   readonly n: number
+  readonly doors: readonly number[] | undefined
+  readonly cats: number
   dom: Int32Array   // [cat*n + suspect] → bitmask of possible values
   pos: Int32Array   // [cat*n + value]   → bitmask of possible suspects
   dead = false
   changed = false
 
-  constructor(n: number, from?: Grid) {
+  /** `doors[place]` is a bitmask of the places next to it; given only when people move. */
+  constructor(n: number, doors: readonly number[] | undefined, from?: Grid) {
     this.n = n
+    this.doors = doors
+    this.cats = doors ? 5 : 4
     if (from) {
       this.dom = from.dom.slice()
       this.pos = from.pos.slice()
     } else {
       const full = (1 << n) - 1
-      this.dom = new Int32Array(4 * n).fill(full)
-      this.pos = new Int32Array(4 * n).fill(full)
+      this.dom = new Int32Array(this.cats * n).fill(full)
+      this.pos = new Int32Array(this.cats * n).fill(full)
     }
   }
 
@@ -142,6 +157,38 @@ function applyDifferent(g: Grid, a: AttrRef, b: AttrRef) {
   if (!g.dead && popcount(hb) === 1) g.limitHolders(CAT_INDEX[a.cat], a.val, ~hb)
 }
 
+/** Bitmask of every value that some suspect in `who` could have. */
+function valuesOf(g: Grid, cat: number, who: number) {
+  let all = 0
+  for (let s = 0; s < g.n; s++) if (who & (1 << s)) all |= g.dom[cat * g.n + s]
+  return all
+}
+
+/** a's destination is the place b left. */
+function applyTrail(g: Grid, a: AttrRef, b: AttrRef) {
+  applyDifferent(g, a, b)                      // nobody returns to where they started
+  if (g.dead) return
+  const shared = valuesOf(g, LOCATION, g.holders(a)) & valuesOf(g, BEFORE, g.holders(b))
+  for (const [ref, cat] of [[a, LOCATION], [b, BEFORE]] as const) {
+    const who = g.holders(ref)
+    if (popcount(who) === 1) g.limit(cat, lowest(who), shared)
+    else for (let s = 0; s < g.n; s++) if (who & (1 << s) && !(g.dom[cat * g.n + s] & shared)) g.kill(CAT_INDEX[ref.cat], s, ref.val)
+    if (g.dead) return
+  }
+}
+
+/** Everyone walked through exactly one door. */
+function applyDoors(g: Grid, doors: readonly number[]) {
+  for (let s = 0; s < g.n; s++) {
+    for (const [from, to] of [[BEFORE, LOCATION], [LOCATION, BEFORE]] as const) {
+      let reach = 0
+      for (let p = 0; p < g.n; p++) if (g.dom[from * g.n + s] & (1 << p)) reach |= doors[p]
+      g.limit(to, s, reach)
+      if (g.dead) return
+    }
+  }
+}
+
 function applyClue(g: Grid, c: Clue) {
   const n = g.n
   switch (c.kind) {
@@ -154,6 +201,7 @@ function applyClue(g: Grid, c: Clue) {
       return
     }
     case 'diff': applyDifferent(g, c.a, c.b); return
+    case 'trail': applyTrail(g, c.a, c.b); return
     case 'order': applyBefore(g, c.first, c.then); return
     case 'between':
       applyBefore(g, c.lo, c.mid)
@@ -173,7 +221,7 @@ function propagate(g: Grid, clues: readonly Clue[]) {
   const n = g.n
   do {
     g.changed = false
-    for (let cat = 0; cat < 4; cat++) {
+    for (let cat = 0; cat < g.cats; cat++) {
       for (let i = 0; i < n; i++) {
         const d = g.dom[cat * n + i]
         if (popcount(d) === 1) g.limitHolders(cat, lowest(d), 1 << i)
@@ -183,6 +231,8 @@ function propagate(g: Grid, clues: readonly Clue[]) {
         if (g.dead) return
       }
     }
+    if (g.doors) applyDoors(g, g.doors)
+    if (g.dead) return
     for (const c of clues) {
       applyClue(g, c)
       if (g.dead) return
@@ -192,7 +242,7 @@ function propagate(g: Grid, clues: readonly Clue[]) {
 
 function toSolution(g: Grid): Solution {
   const row = (cat: number) => Array.from({ length: g.n }, (_, s) => lowest(g.dom[cat * g.n + s]))
-  return { location: row(0), time: row(1), motive: row(2), weapon: row(3) }
+  return { location: row(0), time: row(1), motive: row(2), weapon: row(3), before: g.doors ? row(4) : [] }
 }
 
 // A few clue sets need a huge amount of guessing. Callers can cap the work;
@@ -215,7 +265,7 @@ export function withStepLimit<T>(steps: number, fn: () => T, fallback: T): T {
 }
 
 /** Collect up to `cap` distinct solutions of a plain clue set. */
-export function solve(n: number, clues: readonly Clue[], cap = 2): Solution[] {
+export function solve(n: number, clues: readonly Clue[], cap = 2, doors?: readonly number[]): Solution[] {
   const found: Solution[] = []
   const search = (g: Grid) => {
     if (--stepsLeft < 0) throw new OutOfSteps()
@@ -232,24 +282,25 @@ export function solve(n: number, clues: readonly Clue[], cap = 2): Solution[] {
     if (best < 0) {
       // propagation is only a filter — confirm every clue for real
       const sol = toSolution(g)
-      if (clues.every(c => clueHolds(c, sol))) found.push(sol)
+      const walked = !doors || sol.before.every((p, s) => doors[p] & (1 << sol.location[s]))
+      if (walked && clues.every(c => clueHolds(c, sol))) found.push(sol)
       return
     }
     let options = byValue ? g.pos[best] : g.dom[best]
     while (options && found.length < cap) {
       const pick = 1 << lowest(options)
       options &= options - 1
-      const next = new Grid(n, g)
+      const next = new Grid(n, doors, g)
       if (byValue) next.limitHolders(Math.floor(best / n), best % n, pick)
       else next.limit(Math.floor(best / n), best % n, pick)
       search(next)
     }
   }
-  search(new Grid(n))
+  search(new Grid(n, doors))
   return found
 }
 
-// ── Witnesses: the killer lies in EVERY statement, others never lie ─
+// ── Witnesses: the killer (and accomplice) ALWAYS lie, others never do ─
 
 function negate(c: Extract<Claim, { kind: 'pos' | 'neg' | 'same' | 'diff' }>): Clue {
   switch (c.kind) {
@@ -266,20 +317,25 @@ export interface Evidence {
   statements: readonly Statement[]
   /** Known once the cipher is solved. The killer was at this place. */
   crimeLocation?: number
+  /** Floor plan, when suspects moved during the night. */
+  doors?: readonly number[]
+  /** True when exactly one other suspect covers for the killer. */
+  hasAccomplice?: boolean
 }
 
-export interface Verdict { culprit: number; solution: Solution }
+export interface Verdict { culprit: number; accomplice: number; solution: Solution }
 
-/** The plain clues that hold if `culprit` is the killer, or null if impossible. */
-function cluesIfGuilty(e: Evidence, culprit: number): Clue[] | null {
+/** The plain clues that hold if these two are guilty, or null if impossible. */
+function cluesIfGuilty(e: Evidence, culprit: number, accomplice: number): Clue[] | null {
   const out: Clue[] = [...e.clues]
   if (e.crimeLocation !== undefined) {
     out.push({ kind: 'pos', suspect: culprit, cat: 'location', val: e.crimeLocation })
   }
   for (const { speaker, claim } of e.statements) {
-    const honest = speaker !== culprit
-    if (claim.kind === 'accuse' || claim.kind === 'vouch') {
-      const holds = (claim.target === culprit) === (claim.kind === 'accuse')
+    const honest = speaker !== culprit && speaker !== accomplice
+    if (claim.kind === 'accuse' || claim.kind === 'vouch' || claim.kind === 'liar') {
+      const guilty = claim.target === culprit || claim.target === accomplice
+      const holds = claim.kind === 'accuse' ? claim.target === culprit : guilty === (claim.kind === 'liar')
       if (holds !== honest) return null
     } else {
       out.push(honest ? claim : negate(claim))
@@ -288,13 +344,17 @@ function cluesIfGuilty(e: Evidence, culprit: number): Clue[] | null {
   return out
 }
 
-/** Every (killer, grid) pair that fits the evidence, up to `cap`. */
+/** Every (killer, accomplice, grid) that fits the evidence, up to `cap`. */
 export function solveCase(e: Evidence, cap = 2): Verdict[] {
   const out: Verdict[] = []
-  for (let culprit = 0; culprit < e.n && out.length < cap; culprit++) {
-    const clues = cluesIfGuilty(e, culprit)
-    if (!clues) continue
-    for (const solution of solve(e.n, clues, cap - out.length)) out.push({ culprit, solution })
+  for (let culprit = 0; culprit < e.n; culprit++) {
+    for (let accomplice = e.hasAccomplice ? 0 : -1; accomplice < (e.hasAccomplice ? e.n : 0); accomplice++) {
+      if (accomplice === culprit) continue
+      if (out.length >= cap) return out
+      const clues = cluesIfGuilty(e, culprit, accomplice)
+      if (!clues) continue
+      for (const solution of solve(e.n, clues, cap - out.length, e.doors)) out.push({ culprit, accomplice, solution })
+    }
   }
   return out
 }

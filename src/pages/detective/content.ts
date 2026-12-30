@@ -248,8 +248,8 @@ export const CHAPTERS: Chapter[] = [
     ],
     places: [
       place('Gian đồng hồ', 'museum_of_ethnography', ['Đồng hồ tủ', 'vintage_grandfather_clock_01'], ['Đồng hồ báo thức', 'alarm_clock_01'], ['Đồng hồ quả quýt', 'vintage_pocket_watch'], ['Tủ kính', 'vintage_cabinet_01']),
-      place('Xưởng sửa', 'carpentry_shop_01', ['Ê tô', 'bench_vice_01'], ['Kính lúp', 'magnifying_glass_01'], ['Bào gỗ', 'hand_plane_no4'], ['Đèn thợ', 'industrial_pipe_lamp']),
-      place('Tháp chuông', 'bell_tower', ['Thang gỗ', 'wooden_ladder'], ['Xô gỗ', 'wooden_bucket_01'], ['Đèn pin cũ', 'vintage_flashlight'], ['Bẫy chuột', 'mousetrap']),
+      place('Xưởng sửa', 'carpentry_shop_01', ['Ê tô', 'bench_vice_01'], ['Máy khoan bàn', 'drill_press_01'], ['Bào gỗ', 'hand_plane_no4'], ['Đèn thợ', 'industrial_pipe_lamp']),
+      place('Tháp chuông', 'bell_tower', ['Thang gỗ', 'wooden_ladder'], ['Xô gỗ', 'wooden_bucket_01'], ['Đèn lồng gỗ', 'wooden_lantern_01'], ['Bẫy chuột', 'mousetrap']),
       place('Phòng giám định', 'vintage_measuring_lab', ['Kính hiển vi', 'vintage_microscope'], ['Tập giấy ghi', 'office_notepads'], ['Cái dập ghim', 'vintage_stapler'], ['Máy đo sóng', 'vintage_spacecraft_instrument']),
       place('Vườn hồng', 'symmetrical_garden', ['Tượng chú lùn', 'garden_gnome'], ['Chậu đất nung', 'planter_pot_clay'], ['Cuộn ống nước', 'garden_hose_wall_mounted_01'], ['Tượng mèo', 'concrete_cat_statue']),
       place('Tầng hầm', 'debris_basement_corridor', ['Tủ đồ nghề', 'metal_tool_chest'], ['Mặt nạ phòng độc', 'old_gas_mask'], ['Xe lăn', 'wheelchair_01'], ['Tủ nhiều ngăn', 'drawer_cabinet']),
