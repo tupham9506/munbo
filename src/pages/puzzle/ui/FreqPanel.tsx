@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react'
+import { useState, useMemo } from 'react'
 import { RotateCcw } from 'lucide-react'
 import type { AllPuzzleParams, Role } from '../types'
 import { SIMON_STEPS, SIMON_BUTTONS } from '../types'

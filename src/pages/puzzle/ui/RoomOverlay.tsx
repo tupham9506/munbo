@@ -15,7 +15,7 @@ interface InteractiveZone {
   solved?: boolean
 }
 
-export function RoomOverlay({ zones, onZoneClick, currentRoom, accent = '#00d4ff' }: {
+export function RoomOverlay({ zones, onZoneClick, accent = '#00d4ff' }: {
   zones: InteractiveZone[]
   onZoneClick: (zone: InteractiveZone) => void
   currentRoom: number

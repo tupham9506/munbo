@@ -1,7 +1,6 @@
-import { useState, useMemo } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { useMemo } from 'react'
 import type { AllPuzzleParams, Role } from '../types'
-import { evaluateGuess, MASTER_SYMS, MASTER_SLOTS, MASTER_SYM_COUNT } from '../types'
+import { evaluateGuess, MASTER_SYMS, MASTER_SLOTS } from '../types'
 import { useLocalState, padArray, BTN, Panel, ClueBox, SuccessBar } from './shared'
 import { HintButton, generateHints } from './HintSystem'
 

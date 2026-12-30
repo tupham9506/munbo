@@ -1,10 +1,10 @@
-import { useState, useMemo, useCallback } from 'react'
-import { RotateCcw, Zap, CheckCircle } from 'lucide-react'
+import { useState, useMemo } from 'react'
+import { RotateCcw, Zap } from 'lucide-react'
 import type { AllPuzzleParams, Role } from '../types'
 import { WIRE_COUNT } from '../types'
 import { useLocalState, padArray, BTN, Panel, ClueBox, ProgressBar, SuccessBar } from './shared'
 import { HintButton } from './HintSystem'
-import { HologramFrame, DiagnosticRow, StatusIndicator, CornerBrackets, EnergyBar } from './effects'
+import { HologramFrame, StatusIndicator, EnergyBar } from './effects'
 
 const WIRE_HEX = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7', '#e5e5e5']
 

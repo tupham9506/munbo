@@ -1,13 +1,10 @@
-import { useState, useMemo } from 'react'
-import { RotateCcw, RotateCw, Clock } from 'lucide-react'
+import { useMemo } from 'react'
+import { RotateCcw, RotateCw } from 'lucide-react'
 import type { AllPuzzleParams, Role } from '../types'
 import { CLOCK_COUNT, CLOCK_POSITIONS } from '../types'
 import { useLocalState, padArray, BTN, Panel, ClueBox, SuccessBar } from './shared'
 import { HintButton } from './HintSystem'
-import { HologramFrame, DiagnosticRow, StatusIndicator, EnergyBar } from './effects'
-
-const CLOCK_ICONS = ['🕐', '🕑', '🕒', '🕓', '🕔', '🕕', '🕖', '🕗', '🕘', '🕙', '🕚', '🕛']
-const CLOCK_NAMES_VN = ['1 giờ', '2 giờ', '3 giờ', '4 giờ', '5 giờ', '6 giờ', '7 giờ', '8 giờ', '9 giờ', '10 giờ', '11 giờ', '12 giờ']
+import { HologramFrame, DiagnosticRow, StatusIndicator } from './effects'
 
 function ClockFace({ value, target, size, accent, canRotateCW, canRotateCCW, onRotateCW, onRotateCCW, name, showTarget }: {
   value: number; target: number; size: number; accent: string
@@ -133,7 +130,6 @@ export function ClockPanel({ role, params, state, onUpdate, onBack }: {
     sync({ values: [...initials], totalMoves: 0, solved: false })
   }
 
-  const correctCount = values.filter((v, i) => v === targets[i]).length
   const clockSize = CLOCK_COUNT <= 3 ? 90 : CLOCK_COUNT <= 5 ? 70 : 60
 
   const myTargetIndices = useMemo(() => {

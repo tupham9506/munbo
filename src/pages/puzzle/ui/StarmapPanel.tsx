@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import type { AllPuzzleParams, Role } from '../types'
 import { HO_COLS, HO_ROWS, HO_TOTAL, HO_TARGETS } from '../types'
-import { useLocalState, padArray, BTN, Panel, ClueBox, ProgressBar, SuccessBar } from './shared'
+import { useLocalState, padArray, BTN, Panel, ClueBox, SuccessBar } from './shared'
 import { HintButton, generateHints } from './HintSystem'
 import { Scanline, CornerBrackets, RadarSweep, DiagnosticRow, HologramFrame, EnergyBar, StatusIndicator } from './effects'
 
@@ -161,7 +161,6 @@ export function StarmapPanel({ role, params, state, onUpdate, onBack }: {
               {grid.map((item, i) => {
                 const isFound = !!found[i]
                 const isWrong = wrong === i
-                const isTarget = targets.includes(i)
                 const justFound = lastFound === i
                 return (
                   <button key={i} type="button" onClick={() => tap(i)} style={{

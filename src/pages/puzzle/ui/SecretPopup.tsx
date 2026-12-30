@@ -1,5 +1,5 @@
 import type { Role } from '../types'
-import { BTN, Panel } from './shared'
+import { Panel } from './shared'
 
 export function SecretPopup({ secret, role, onBack }: {
   secret: { icon: string; aText: string; bText: string }; role: Role; onBack: () => void

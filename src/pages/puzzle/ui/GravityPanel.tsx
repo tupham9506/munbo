@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react'
+import { useState, useMemo } from 'react'
 import { RotateCcw, ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react'
 import type { AllPuzzleParams, Role } from '../types'
 import { GRAV_SIZE, GRAV_TOTAL, GRAV_MAX_MOVES } from '../types'

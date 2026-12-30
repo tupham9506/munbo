@@ -16,7 +16,7 @@ export function HintButton({ hints, accent = '#d4a853', solved = false }: {
   const [open, setOpen] = useState(false)
   const [revealed, setRevealed] = useState(0)
   const [cooldown, setCooldown] = useState(0)
-  const timerRef = useRef<ReturnType<typeof setInterval>>()
+  const timerRef = useRef<ReturnType<typeof setInterval>>(undefined)
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -139,7 +139,6 @@ export function generateHints(puzzleType: string, role: 'A' | 'B', params: Recor
   switch (puzzleType) {
     case 'starmap': {
       const targets = (params.targets ?? []) as number[]
-      const grid = (params.grid ?? []) as string[]
       const myTargets = role === 'A' ? targets.slice(0, Math.ceil(targets.length / 2)) : targets.slice(Math.ceil(targets.length / 2))
       return [
         { text: 'Hãy quan sát kỹ từng ô — một số vật thể ẩn trong bóng tối', delay: 15 },
