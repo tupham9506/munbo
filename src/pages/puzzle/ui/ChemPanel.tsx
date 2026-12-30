@@ -1,8 +1,8 @@
 import { useState, useMemo } from 'react'
 import { RotateCcw, FlaskConical } from 'lucide-react'
 import type { AllPuzzleParams, Role } from '../types'
-import { CHEM_GRID_SIZE, CHEM_GRID_TOTAL, CHEM_COMPOUNDS } from '../types'
-import { useLocalState, padArray, BTN, Panel, ClueBox, ProgressBar, SuccessBar } from './shared'
+import { CHEM_GRID_SIZE, CHEM_GRID_TOTAL } from '../types'
+import { useLocalState, BTN, Panel, ClueBox, ProgressBar, SuccessBar } from './shared'
 import { HintButton } from './HintSystem'
 import { HologramFrame, CornerBrackets, DiagnosticRow, StatusIndicator, EnergyBar } from './effects'
 
