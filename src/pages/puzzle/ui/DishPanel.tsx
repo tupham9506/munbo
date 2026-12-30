@@ -12,14 +12,16 @@ export function DishPanel({ role, params, state, onUpdate, onBack }: {
 }) {
   const { codeSyms, answer } = params
   const myClues = role === 'A' ? params.aClues : params.bClues
-  const [local, sync] = useLocalState(state || { solved: false, decoded: new Array(CIPHER_CODE_LEN).fill(9) }, onUpdate)
+  const [local, sync] = useLocalState(state || { solved: false, decoded: new Array(CIPHER_CODE_LEN).fill(-1) }, onUpdate)
   const solved = !!local.solved
-  const decoded = padArray(local.decoded as number[], CIPHER_CODE_LEN, 9)
+  const decoded = padArray(local.decoded as number[], CIPHER_CODE_LEN, -1)
 
   function cycle(i: number) {
     if (solved) return
     const next = [...decoded]
-    next[i] = next[i] === 9 ? 0 : (next[i] + 1) % CIPHER_TOTAL_SYMS
+    if (next[i] < 0) next[i] = 0
+    else if (next[i] >= CIPHER_TOTAL_SYMS - 1) next[i] = -1
+    else next[i] = next[i] + 1
     sync({ decoded: next, solved: next.every((v, j) => v === answer[j]) })
   }
 
@@ -42,16 +44,16 @@ export function DishPanel({ role, params, state, onUpdate, onBack }: {
             <div style={{ width: 1, height: 10, background: `${A}25` }} />
             <button type="button" onClick={() => cycle(i)} style={{
               ...BTN, width: dialSize, height: dialSize, borderRadius: dialSize / 2,
-              background: decoded[i] === 9 ? 'rgba(255,255,255,0.02)' : `radial-gradient(circle, ${A}18, ${A}08)`,
-              border: `2px solid ${decoded[i] === 9 ? 'rgba(255,255,255,0.08)' : `${A}50`}`,
+              background: decoded[i] < 0 ? 'rgba(255,255,255,0.02)' : `radial-gradient(circle, ${A}18, ${A}08)`,
+              border: `2px solid ${decoded[i] < 0 ? 'rgba(255,255,255,0.08)' : `${A}50`}`,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: decoded[i] !== 9 ? `0 0 8px ${A}15` : 'none',
+              boxShadow: decoded[i] >= 0 ? `0 0 8px ${A}15` : 'none',
               transition: 'all 0.15s',
             }}>
               <span style={{
                 fontSize: dialSize > 40 ? 20 : 16, fontWeight: 800, fontFamily: 'monospace',
-                color: decoded[i] === 9 ? '#333' : A,
-              }}>{decoded[i] === 9 ? '?' : CIPHER_LETTERS[decoded[i]]}</span>
+                color: decoded[i] < 0 ? '#333' : A,
+              }}>{decoded[i] < 0 ? '?' : CIPHER_LETTERS[decoded[i]]}</span>
             </button>
           </div>
         ))}

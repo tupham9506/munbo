@@ -186,6 +186,25 @@ describe('Room 2A — Lights Out', () => {
         expect(cells.every(c => c === 0)).toBe(true)
       })
       it('initial is not already solved', () => expect(initial.some(c => c !== 0)).toBe(true))
+      it('row/column count clues match the FULL solution (not just one half)', () => {
+        const { aClues, bClues } = p.room2.switches
+        for (const c of aClues) {
+          const m = c.match(/Hàng (\d+) có (\d+) ô cần bấm/)
+          if (m) {
+            const row = Number(m[1]) - 1
+            const actual = solution.filter(s => Math.floor(s / LO_SIZE) === row).length
+            expect(actual).toBe(Number(m[2]))
+          }
+        }
+        for (const c of bClues) {
+          const m = c.match(/Cột (\d+) có (\d+) ô cần bấm/)
+          if (m) {
+            const col = Number(m[1]) - 1
+            const actual = solution.filter(s => s % LO_SIZE === col).length
+            expect(actual).toBe(Number(m[2]))
+          }
+        }
+      })
     })
   }
 })
@@ -324,8 +343,10 @@ describe('Room 4B — Cipher', () => {
         expect(answer).toHaveLength(CIPHER_CODE_LEN)
         answer.forEach(a => { expect(a).toBeGreaterThanOrEqual(0); expect(a).toBeLessThan(CIPHER_TOTAL_SYMS) })
       })
-      it(`A+B cover all ${CIPHER_TOTAL_SYMS} mappings plus stats`, () => {
-        expect(aClues.length + bClues.length).toBeGreaterThanOrEqual(CIPHER_TOTAL_SYMS)
+      it('clues cover exactly the symbols used in the code (no distractors)', () => {
+        const clueSyms = [...aClues, ...bClues].map(c => c.split(' = ')[0])
+        expect(clueSyms.length).toBe(codeSyms.length)
+        for (const sym of codeSyms) expect(clueSyms).toContain(sym)
       })
     })
   }

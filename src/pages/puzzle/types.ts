@@ -494,18 +494,24 @@ function genLightsOut(rng: Rng) {
   const bClues: string[] = []
   const aSol = solution.slice(0, half)
   const bSol = solution.slice(half)
+  const seenRows = new Set<number>()
   for (let k = 0; k < aSol.length; k++) {
     if (k === 0) aClues.push(`Bấm ô ${POS_NAMES[aSol[k]]}`)
     else {
       const r = Math.floor(aSol[k] / LO_SIZE)
-      aClues.push(`Hàng ${r + 1} có ${aSol.filter(s => Math.floor(s / LO_SIZE) === r).length} ô cần bấm`)
+      if (seenRows.has(r)) continue
+      seenRows.add(r)
+      aClues.push(`Hàng ${r + 1} có ${solution.filter(s => Math.floor(s / LO_SIZE) === r).length} ô cần bấm`)
     }
   }
+  const seenCols = new Set<number>()
   for (let k = 0; k < bSol.length; k++) {
     if (k === 0) bClues.push(`Bấm ô ${POS_NAMES[bSol[k]]}`)
     else {
       const c = bSol[k] % LO_SIZE
-      bClues.push(`Cột ${c + 1} có ${bSol.filter(s => s % LO_SIZE === c).length} ô cần bấm`)
+      if (seenCols.has(c)) continue
+      seenCols.add(c)
+      bClues.push(`Cột ${c + 1} có ${solution.filter(s => s % LO_SIZE === c).length} ô cần bấm`)
     }
   }
   aClues.push(`📊 Tổng ${solution.length} ô cần bấm`)
@@ -704,19 +710,14 @@ function genCipher(rng: Rng) {
   const codeIdx = rng.shuffle(Array.from({ length: CIPHER_TOTAL_SYMS }, (_, i) => i)).slice(0, CIPHER_CODE_LEN)
   const codeSyms = codeIdx.map(i => CIPHER_SYMS[i])
   const answer = codeIdx.map(i => symPerm[i])
-  const mapOrder = rng.shuffle(Array.from({ length: CIPHER_TOTAL_SYMS }, (_, i) => i))
-  const half = Math.ceil(CIPHER_TOTAL_SYMS / 2)
+  // Chỉ phát manh mối cho các ký hiệu CÓ trong mã — tránh manh mối thừa gây rối
+  const clueOrder = rng.shuffle([...codeIdx])
+  const half = Math.ceil(clueOrder.length / 2)
   return {
     codeSyms,
     answer,
-    aClues: [
-      ...mapOrder.slice(0, half).map(i => `${CIPHER_SYMS[i]} = ${CIPHER_LETTERS[symPerm[i]]}`),
-      `📊 Mã có ${new Set(codeIdx).size} ký hiệu khác nhau`,
-    ],
-    bClues: [
-      ...mapOrder.slice(half).map(i => `${CIPHER_SYMS[i]} = ${CIPHER_LETTERS[symPerm[i]]}`),
-      `📊 Chữ cái đầu: ${CIPHER_LETTERS[answer[0]]}`,
-    ],
+    aClues: clueOrder.slice(0, half).map(i => `${CIPHER_SYMS[i]} = ${CIPHER_LETTERS[symPerm[i]]}`),
+    bClues: clueOrder.slice(half).map(i => `${CIPHER_SYMS[i]} = ${CIPHER_LETTERS[symPerm[i]]}`),
   }
 }
 
@@ -1163,8 +1164,9 @@ function genRunes(rng: Rng) {
   const code = codeIndices.map(i => RUNE_SYMS[i])
   const answer = codeIndices.map(i => perm[i])
 
-  const mapEntries = rng.shuffle(Array.from({ length: RUNE_COUNT }, (_, i) => i))
-  const aHalf = Math.ceil(RUNE_COUNT / 2)
+  // Chỉ phát manh mối cho các rune CÓ trong mã — tránh manh mối thừa gây rối
+  const mapEntries = rng.shuffle([...codeIndices])
+  const aHalf = Math.ceil(mapEntries.length / 2)
   const aClues = mapEntries.slice(0, aHalf).map(i => `${RUNE_SYMS[i]} = "${perm[i]}"`)
   const bClues = mapEntries.slice(aHalf).map(i => `${RUNE_SYMS[i]} = "${perm[i]}"`)
   aClues.push(`Giải mã ${RUNE_CODE_LENGTH} ký tự rune`)
