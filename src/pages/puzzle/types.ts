@@ -42,9 +42,9 @@ type Rng = ReturnType<typeof createRng>
 export const HO_COLS = 6
 export const HO_ROWS = 6
 export const HO_TOTAL = HO_COLS * HO_ROWS
-export const HO_TARGETS = 10
+export const HO_TARGETS = 12
 
-export const SIMON_STEPS = 10
+export const SIMON_STEPS = 12
 export const SIMON_BUTTONS = 6
 
 export const LO_SIZE = 4
@@ -140,6 +140,21 @@ const ITEM_POOL = [
   '🧯','🔮','📸','🔆','🧰','📏','🔌','🎚️','🔍','🧫',
   '🔗','🧿','🎛️','💿','📀','🔎',
 ]
+
+const ITEM_HINTS: Record<string, string> = {
+  '🔧': 'Dụng cụ vặn ốc', '🔑': 'Vật mở khóa', '🛸': 'Phương tiện bay lạ',
+  '💎': 'Đá quý lấp lánh', '📡': 'Ăng-ten thu phát', '⚡': 'Nguồn năng lượng sét',
+  '🔬': 'Kính phóng đại mẫu', '🧲': 'Hút kim loại', '🔭': 'Ống nhìn xa vũ trụ',
+  '💊': 'Viên thuốc y tế', '🧪': 'Ống chứa hóa chất', '📻': 'Máy sóng radio',
+  '🛰️': 'Vật bay quỹ đạo', '🔋': 'Lưu trữ điện năng', '⚙️': 'Bánh răng cơ khí',
+  '🗝️': 'Chìa khóa cổ', '📐': 'Dụng cụ đo góc', '💡': 'Phát ra ánh sáng',
+  '🔩': 'Ghép nối kim loại', '📦': 'Hộp chứa hàng', '🧯': 'Dụng cụ dập lửa',
+  '🔮': 'Quả cầu bí ẩn', '📸': 'Máy chụp hình ảnh', '🔆': 'Tỏa sáng mạnh',
+  '🧰': 'Hộp dụng cụ sửa chữa', '📏': 'Thước đo khoảng cách', '🔌': 'Phích cắm điện',
+  '🎚️': 'Thanh điều chỉnh', '🔍': 'Kính lúp tìm kiếm', '🧫': 'Đĩa nuôi cấy vi sinh',
+  '🔗': 'Mắt xích liên kết', '🧿': 'Mắt bảo hộ xanh', '🎛️': 'Bảng nút điều khiển',
+  '💿': 'Đĩa tròn ánh bạc', '📀': 'Đĩa lưu dữ liệu', '🔎': 'Kính phóng to chi tiết',
+}
 
 const SIMON_NAMES = ['🔴', '🔵', '🟢', '🟡', '🟣', '⚪']
 
@@ -372,11 +387,37 @@ function genHiddenObject(rng: Rng) {
   const indices = rng.shuffle(Array.from({ length: HO_TOTAL }, (_, i) => i))
   const targets = indices.slice(0, HO_TARGETS)
   const half = Math.ceil(HO_TARGETS / 2)
+  const aTargets = targets.slice(0, half)
+  const bTargets = targets.slice(half)
+
+  function makeClues(myTargets: number[], allTargets: number[]): string[] {
+    const clues: string[] = []
+    for (let i = 0; i < myTargets.length; i++) {
+      const t = myTargets[i]
+      const row = Math.floor(t / HO_COLS)
+      const col = t % HO_COLS
+      const icon = pool[t]
+      const sector = row < HO_ROWS / 2 ? 'ALPHA' : 'BETA'
+
+      if (i < 2) {
+        clues.push(`🔍 ${icon}`)
+      } else if (i < 4) {
+        const desc = ITEM_HINTS[icon] || icon
+        clues.push(`📝 "${desc}" — khu ${sector}`)
+      } else {
+        clues.push(`📍 Cột ${String.fromCharCode(65 + col)}, khu ${sector}`)
+      }
+    }
+    const topCount = allTargets.filter(t => Math.floor(t / HO_COLS) < HO_ROWS / 2).length
+    clues.push(`📊 ALPHA: ${topCount} | BETA: ${HO_TARGETS - topCount}`)
+    return clues
+  }
+
   return {
     grid: pool,
     targets,
-    aClues: [`Tìm: ${targets.slice(0, half).map(i => pool[i]).join('  ')}`],
-    bClues: [`Tìm: ${targets.slice(half).map(i => pool[i]).join('  ')}`],
+    aClues: makeClues(aTargets, targets),
+    bClues: makeClues(bTargets, targets),
   }
 }
 
@@ -384,17 +425,47 @@ function genHiddenObject(rng: Rng) {
 
 function genSimon(rng: Rng) {
   const sequence = Array.from({ length: SIMON_STEPS }, () => rng.nextInt(0, SIMON_BUTTONS - 1))
-  const aSteps: number[] = []
-  const bSteps: number[] = []
-  for (let i = 0; i < SIMON_STEPS; i++) {
-    if (i % 2 === 0) aSteps.push(i)
-    else bSteps.push(i)
+  const aSteps = Array.from({ length: SIMON_STEPS }, (_, i) => i).filter(i => i % 2 === 0)
+  const bSteps = Array.from({ length: SIMON_STEPS }, (_, i) => i).filter(i => i % 2 === 1)
+
+  function makeClues(mySteps: number[]): string[] {
+    const clues: string[] = []
+    for (let si = 0; si < mySteps.length; si++) {
+      const idx = mySteps[si]
+      if (si < 2) {
+        clues.push(`Bước ${idx + 1}: ${SIMON_NAMES[sequence[idx]]}`)
+      } else {
+        let sameRef = -1
+        for (let j = 0; j < idx; j++) {
+          if (sequence[j] === sequence[idx]) { sameRef = j; break }
+        }
+        if (sameRef >= 0) {
+          clues.push(`Bước ${idx + 1} = bước ${sameRef + 1}`)
+        } else {
+          const not = rng.shuffle(
+            Array.from({ length: SIMON_BUTTONS }, (_, j) => j)
+              .filter(c => c !== sequence[idx])
+          ).slice(0, 3)
+          clues.push(`Bước ${idx + 1} ≠ ${not.map(c => SIMON_NAMES[c]).join(', ')}`)
+        }
+      }
+    }
+    return clues
   }
-  return {
-    sequence,
-    aClues: aSteps.map(i => `Bước ${i + 1}: ${SIMON_NAMES[sequence[i]]}`),
-    bClues: bSteps.map(i => `Bước ${i + 1}: ${SIMON_NAMES[sequence[i]]}`),
-  }
+
+  const aClues = makeClues(aSteps)
+  const bClues = makeClues(bSteps)
+
+  const freq: Record<number, number> = {}
+  for (const s of sequence) freq[s] = (freq[s] || 0) + 1
+  const top = Object.entries(freq).sort((a, b) => Number(b[1]) - Number(a[1]))
+  if (top.length > 0) aClues.push(`📊 ${SIMON_NAMES[Number(top[0][0])]} ×${top[0][1]}`)
+
+  let adj = 0
+  for (let i = 1; i < SIMON_STEPS; i++) if (sequence[i] === sequence[i - 1]) adj++
+  bClues.push(`📊 ${adj} cặp liên tiếp cùng màu`)
+
+  return { sequence, aClues, bClues }
 }
 
 // ── Room 2A: Lights Out (4×4, 5-7 moves) ──
@@ -419,11 +490,34 @@ function genLightsOut(rng: Rng) {
     return `hàng ${r + 1} cột ${c + 1}`
   })
   const half = Math.ceil(solution.length / 2)
+  const aClues: string[] = []
+  const bClues: string[] = []
+  const aSol = solution.slice(0, half)
+  const bSol = solution.slice(half)
+  for (let k = 0; k < aSol.length; k++) {
+    if (k === 0) aClues.push(`Bấm ô ${POS_NAMES[aSol[k]]}`)
+    else {
+      const r = Math.floor(aSol[k] / LO_SIZE)
+      aClues.push(`Hàng ${r + 1} có ${aSol.filter(s => Math.floor(s / LO_SIZE) === r).length} ô cần bấm`)
+    }
+  }
+  for (let k = 0; k < bSol.length; k++) {
+    if (k === 0) bClues.push(`Bấm ô ${POS_NAMES[bSol[k]]}`)
+    else {
+      const c = bSol[k] % LO_SIZE
+      bClues.push(`Cột ${c + 1} có ${bSol.filter(s => s % LO_SIZE === c).length} ô cần bấm`)
+    }
+  }
+  aClues.push(`📊 Tổng ${solution.length} ô cần bấm`)
+  const emptyRows = Array.from({ length: LO_SIZE }, (_, r) => r)
+    .filter(r => !solution.some(s => Math.floor(s / LO_SIZE) === r))
+  if (emptyRows.length > 0) bClues.push(`📊 Hàng ${emptyRows.map(r => r + 1).join(', ')} không cần bấm`)
+  else bClues.push(`📊 Mỗi hàng đều có ô cần bấm`)
   return {
     initial: [...cells],
     solution,
-    aClues: solution.slice(0, half).map(i => `Cần bấm ô ${POS_NAMES[i]}`),
-    bClues: solution.slice(half).map(i => `Cần bấm ô ${POS_NAMES[i]}`),
+    aClues,
+    bClues,
   }
 }
 
@@ -437,15 +531,20 @@ function genMatchPairs(rng: Rng) {
   const right = perm.map(j => correctRight[j])
   const matches = Array.from({ length: PAIR_COUNT }, (_, i) => perm.indexOf(i))
   const aCount = Math.ceil(PAIR_COUNT / 2)
+  const aClues = Array.from({ length: aCount }, (_, i) => `${left[i]} ↔ ${right[matches[i]]}`)
+  const bClues: string[] = []
+  for (let k = 0; k < PAIR_COUNT - aCount + 1; k++) {
+    const idx = aCount - 1 + k
+    if (k === 0) bClues.push(`${left[idx]} ↔ ${right[matches[idx]]}`)
+    else bClues.push(`${left[idx]} → vị trí ${matches[idx] + 1} bên phải`)
+  }
+  bClues.push(`📊 Tổng ${PAIR_COUNT} cặp kết nối`)
   return {
     left,
     right,
     matches,
-    aClues: Array.from({ length: aCount }, (_, i) => `${left[i]} ↔ ${right[matches[i]]}`),
-    bClues: Array.from({ length: PAIR_COUNT - aCount + 1 }, (_, i) => {
-      const idx = aCount - 1 + i
-      return `${left[idx]} ↔ ${right[matches[idx]]}`
-    }),
+    aClues,
+    bClues,
   }
 }
 
@@ -518,14 +617,26 @@ function genPipes(rng: Rng) {
   }
 
   const pShuf = rng.shuffle([...path])
-  const aClueCount = Math.min(3, Math.ceil(path.length / 3))
-  const bClueCount = Math.min(3, Math.ceil(path.length / 3))
+  const aClues: string[] = []
+  const bClues: string[] = []
+  aClues.push(`Ô ${posName(pShuf[0])}: hướng ${desc(tiles[pShuf[0]])}`)
+  if (pShuf.length > 1) {
+    const r = Math.floor(pShuf[1] / size)
+    aClues.push(`Đường ống đi qua hàng ${r + 1}`)
+  }
+  bClues.push(`Ô ${posName(pShuf[Math.min(2, pShuf.length - 1)])}: hướng ${desc(tiles[pShuf[Math.min(2, pShuf.length - 1)]])}`)
+  if (pShuf.length > 3) {
+    const c = pShuf[3] % size
+    bClues.push(`Đường ống đi qua cột ${c + 1}`)
+  }
+  aClues.push(`📊 Đường ống dài ${path.length} ô`)
+  bClues.push(`📊 Bắt đầu bên trái, kết thúc bên phải`)
   return {
     tiles,
     scramble,
     pathCells: [...path],
-    aClues: pShuf.slice(0, aClueCount).map(c => `Ô ${posName(c)}: hướng ${desc(tiles[c])}`),
-    bClues: pShuf.slice(aClueCount, aClueCount + bClueCount).map(c => `Ô ${posName(c)}: hướng ${desc(tiles[c])}`),
+    aClues,
+    bClues,
   }
 }
 
@@ -598,8 +709,14 @@ function genCipher(rng: Rng) {
   return {
     codeSyms,
     answer,
-    aClues: mapOrder.slice(0, half).map(i => `${CIPHER_SYMS[i]} = ${CIPHER_LETTERS[symPerm[i]]}`),
-    bClues: mapOrder.slice(half).map(i => `${CIPHER_SYMS[i]} = ${CIPHER_LETTERS[symPerm[i]]}`),
+    aClues: [
+      ...mapOrder.slice(0, half).map(i => `${CIPHER_SYMS[i]} = ${CIPHER_LETTERS[symPerm[i]]}`),
+      `📊 Mã có ${new Set(codeIdx).size} ký hiệu khác nhau`,
+    ],
+    bClues: [
+      ...mapOrder.slice(half).map(i => `${CIPHER_SYMS[i]} = ${CIPHER_LETTERS[symPerm[i]]}`),
+      `📊 Chữ cái đầu: ${CIPHER_LETTERS[answer[0]]}`,
+    ],
   }
 }
 
@@ -614,12 +731,22 @@ function genSpotDiff(rng: Rng) {
   const gridA = [...base]
   const gridB = [...base]
   for (let k = 0; k < DIFF_COUNT; k++) gridB[diffIdx[k]] = subs[k]
+  const topDiffs = diffIdx.filter(i => Math.floor(i / DIFF_SIZE) < DIFF_SIZE / 2).length
+  const leftDiffs = diffIdx.filter(i => i % DIFF_SIZE < DIFF_SIZE / 2).length
   return {
     gridA,
     gridB,
     diffs: diffIdx,
-    aClues: ['So sánh lưới với đồng đội!', `Tìm ${DIFF_COUNT} ô khác biệt`],
-    bClues: ['So sánh lưới với đồng đội!', `Tìm ${DIFF_COUNT} ô khác biệt`],
+    aClues: [
+      `Tìm ${DIFF_COUNT} ô khác biệt giữa 2 lưới`,
+      `📊 ${topDiffs} khác biệt ở nửa trên`,
+      `📝 Hàng ${Math.floor(diffIdx[0] / DIFF_SIZE) + 1} có ô khác biệt`,
+    ],
+    bClues: [
+      `Tìm ${DIFF_COUNT} ô khác biệt giữa 2 lưới`,
+      `📊 ${leftDiffs} khác biệt ở nửa trái`,
+      `📝 Cột ${diffIdx[diffIdx.length - 1] % DIFF_SIZE + 1} có ô khác biệt`,
+    ],
   }
 }
 
@@ -634,8 +761,14 @@ function genPattern(rng: Rng) {
     target,
     aVisible: idx.slice(0, aCount),
     bVisible: idx.slice(PATTERN_TOTAL - bCount),
-    aClues: [`Bạn thấy mục tiêu cho ${aCount} ô (viền sáng)`],
-    bClues: [`Bạn thấy mục tiêu cho ${bCount} ô (viền sáng)`],
+    aClues: [
+      `Bạn thấy mục tiêu cho ${aCount} ô (viền sáng)`,
+      `📊 Màu ${PATTERN_COLORS[target[0]]} xuất hiện ${target.filter(t => t === target[0]).length} lần`,
+    ],
+    bClues: [
+      `Bạn thấy mục tiêu cho ${bCount} ô (viền sáng)`,
+      `📊 ${PATTERN_COLOR_COUNT} màu khác nhau trong lưới`,
+    ],
   }
 }
 
