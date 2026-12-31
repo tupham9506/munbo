@@ -118,6 +118,8 @@ const evidence = (c: CaseData): Evidence => ({
   n: c.n, clues: c.clues.map(b => b.clue), statements: c.statements, crimeLocation: c.crimeLocation,
   doors: c.doors, hasAccomplice: c.accomplice >= 0,
 })
+/** Only what cannot be missed: the case without its extra clues. */
+const core = (c: CaseData): Evidence => ({ ...evidence(c), clues: c.clues.filter(b => !b.extra).map(b => b.clue) })
 const minus = <T,>(list: readonly T[], i: number) => list.filter((_, k) => k !== i)
 const each = (fn: (c: CaseData) => void) => () => { for (const c of cases) fn(c) }
 
@@ -126,16 +128,26 @@ describe(`generated cases (${cases.length} cases)`, () => {
     expect(auditCase(c), c.seed).toEqual([])
     expect(c.solution.location[c.culprit]).toBe(c.crimeLocation)
   }))
-  it('no filler: every clue is needed', each(c => {
-    const e = evidence(c)
-    c.clues.forEach((_, i) => expect(isSolved({ ...e, clues: minus(e.clues, i) }), `${c.seed} clue ${i}`).toBe(false))
+  it('the core has no filler: every core clue is needed', each(c => {
+    const e = core(c)
+    expect(isSolved(e)).toBe(true)
+    e.clues.forEach((_, i) => expect(isSolved({ ...e, clues: minus(e.clues, i) }), `${c.seed} clue ${i}`).toBe(false))
   }))
-  it('no filler: every statement is needed', each(c => {
-    const e = evidence(c)
+  it('the core has no filler: every statement is needed', each(c => {
+    const e = core(c)
     c.statements.forEach((_, i) => expect(isSolved({ ...e, statements: minus(e.statements, i) }), `${c.seed} st ${i}`).toBe(false))
   }))
-  it('no filler: the cipher is needed', each(c => {
-    expect(isSolved({ ...evidence(c), crimeLocation: undefined })).toBe(false)
+  it('the core has no filler: the cipher is needed', each(c => {
+    expect(isSolved({ ...core(c), crimeLocation: undefined })).toBe(false)
+  }))
+  it('extra clues: enough of them, in plain sight, no repeats, and the witnesses still matter', each(c => {
+    const extra = c.clues.filter(b => b.extra)
+    expect(extra.length, c.seed).toBeGreaterThanOrEqual(c.n)
+    expect(c.clues.findIndex(b => b.extra)).toBe(c.clues.length - extra.length)
+    for (const b of extra) expect(b.hiding.in === 'room' && !b.hiding.tool).toBe(true)
+    for (const role of ['A', 'B']) expect(extra.some(b => b.owner === role)).toBe(true)
+    expect(new Set(c.clues.map(b => clueText(c, b.clue))).size).toBe(c.clues.length)
+    expect(isSolved({ ...evidence(c), statements: [] })).toBe(false)
   }))
   it('neither detective can solve it alone', each(c => {
     for (const role of ['A', 'B'] as DetRole[]) {

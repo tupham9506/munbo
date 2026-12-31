@@ -1,16 +1,17 @@
 // ═══════════════════════════════════════════════════════════════════
 //  Case generation. Guarantees, all checked in case.test.ts:
 //   • everything found together fits exactly ONE killer and ONE grid
-//   • every clue, every statement and the cipher is NEEDED: take any one
-//     away and the case can no longer be solved (no filler)
+//   • a tight core: without the extra clues, every clue, every statement
+//     and the cipher is NEEDED
+//   • extra clues make it easier: true, never saying what is already known
 //   • neither detective can solve the case from their own half
 // ═══════════════════════════════════════════════════════════════════
 import { CHAPTERS, DEFAULT_TIMES, type Chapter, type IconKey, type PlaceInfo, type SuspectInfo } from './content'
 import { makeCipher, makeSafe, type CipherPuzzle, type SafeHint, type SafePuzzle } from './minigames'
 import { makeRng, type Rng } from './rng'
 import {
-  categoriesFor, cellPossible, claimHolds, clueHolds, isSolved, solveCase, withStepLimit,
-  type Atom, type AttrRef, type Category, type Claim, type Clue, type Evidence, type Solution, type Statement,
+  categoriesFor, cellPossible, claimHolds, clueHolds, isSolved, solve, solveCase, withStepLimit,
+  type Atom, type AttrRef, type Category, type Claim, type Clue, type Evidence, type Solution, type Statement, type Verdict,
 } from './solver'
 
 export type DetRole = 'A' | 'B'
@@ -66,7 +67,11 @@ export type Hiding =
   | { in: 'torn'; A: Spot; B: Spot }
   | { in: 'safe' }
   | { in: 'machine' }
-export interface BoardClue { clue: Clue; owner: DetRole | 'both'; hiding: Hiding }
+export interface BoardClue {
+  clue: Clue; owner: DetRole | 'both'; hiding: Hiding
+  /** Not strictly needed: makes the reasoning easier. Always after the needed ones. */
+  extra?: true
+}
 export interface ToolItem extends Spot { id: ToolId; owner: DetRole }
 /** A scrap of paper with one failed attempt at the chest's code. */
 export interface CodeNote extends Spot { hint: SafeHint; owner: DetRole }
@@ -332,6 +337,84 @@ function spotDealer(n: number, spotsPerRoom: number, rng: Rng): () => Spot {
   }
 }
 
+/** Extra clues per detective. */
+const EXTRAS: Record<number, number> = { 4: 3, 5: 4, 6: 5 }
+
+/** Could all of `clues` be true while `c` is false? If not, `c` tells nothing new. */
+function tellsMore(c: Clue, clues: Clue[], n: number, doors?: number[]): boolean {
+  const opposite: Clue | null = c.kind === 'pos' ? { ...c, kind: 'neg' } : c.kind === 'neg' ? { ...c, kind: 'pos' }
+    : c.kind === 'same' ? { ...c, kind: 'diff' } : c.kind === 'diff' ? { ...c, kind: 'same' } : c.kind === 'order' ? { kind: 'order', first: c.then, then: c.first } : null
+  return opposite !== null && withStepLimit(400, () => solve(n, [...clues, opposite], 1, doors).length > 0, false)
+}
+
+/**
+ * The needed clues alone make a very hard case. These lie in spots that were empty, and are
+ * drawn separately, so the rest of the case stays the same, also for a game already started.
+ * The witnesses still matter, and neither detective can do without the other.
+ */
+function addExtras(c: CaseData): void {
+  const rng = makeRng(`extra:${c.seed}`)
+  const base = { n: c.n, doors: c.doors, hasAccomplice: c.accomplice >= 0, crimeLocation: c.crimeLocation }
+  // A fixed number of searches (not a clock: both phones must get the same case) keeps it quick.
+  let searches = 40
+  /** For each group of evidence, a wrong answer that still fits: while it does, nothing is given away. */
+  const wrong: Partial<Record<DetRole | 'noWitness', Verdict>> = {}
+  /** Does the evidence still leave more than one answer? "No" when it is too hard to tell. */
+  const open = (group: DetRole | 'noWitness', board: BoardClue[], statements: Statement[]): boolean => {
+    const clues = board.map(b => b.clue), known = wrong[group]
+    if (known && clues.every(x => clueHolds(x, known.solution))) return true
+    if (--searches < 0) return false
+    // the first search matters most: without it nothing could be added
+    const found = withStepLimit(known ? 800 : 6000, () => solveCase({ ...base, clues, statements }, 2), [])
+    if (found.length < 2) return false
+    wrong[group] = found.find(v => v.culprit !== c.culprit || v.accomplice !== c.accomplice || c.cats.some(cat => v.solution[cat].join() !== c.solution[cat].join()))
+    return true
+  }
+  const at = (s: Spot) => `${s.room}/${s.spot}`
+
+  const attempt = (turns: Clue['kind'][]): BoardClue[] => {
+    const clues = [...c.clues]
+    const used = { A: new Set<string>(), B: new Set<string>() }
+    for (const { hiding: h, owner } of clues) {
+      if (h.in === 'room') used[owner as DetRole].add(at(h))
+      if (h.in === 'torn') { used.A.add(at(h.A)); used.B.add(at(h.B)) }
+    }
+    for (const x of [...c.notes, ...c.tools]) used[x.owner].add(at(x))
+    const pool = cluePool(c.n, c.cats, c.solution, rng)
+    for (const kind of turns) for (const owner of rng.shuffle(['A', 'B'] as DetRole[])) {
+      // the emptiest room first
+      const count = (room: number) => [...used[owner]].filter(x => x.startsWith(`${room}/`)).length
+      const free = range(c.n).flatMap(room => range(c.places[room].spots.length).map(spot => ({ room, spot }))).filter(s => !used[owner].has(at(s)))
+      const spot = rng.shuffle(free).sort((a, b) => count(a.room) - count(b.room))[0]
+      if (!spot) continue
+      const make = (clue: Clue): BoardClue => ({ clue, owner, hiding: { in: 'room', ...spot }, extra: true })
+      const clue = [kind, 'neg', 'diff'].flatMap(k => pool.filter(x => x.kind === k).slice(0, 8)).find(x => {
+        if (!tellsMore(x, clues.map(b => b.clue), c.n, c.doors)) return false
+        const next = [...clues, make(x)]
+        return open('noWitness', next, []) && open(owner, next.filter(b => b.owner === owner), c.statements.filter(s => c.interviewer[s.speaker] === owner))
+      })
+      if (!clue) continue
+      used[owner].add(at(spot))
+      clues.push(make(clue))
+    }
+    return clues
+  }
+
+  // one plain fact each to start from, then links between things; milder mixes if the case is solved too soon
+  const mixes: Clue['kind'][][] = [
+    ['pos', 'same', 'order', 'same', 'neg'], ['pos', 'order', 'neg', 'same', 'neg'],
+    ['same', 'order', 'neg', 'neg', 'diff'], ['neg', 'order', 'neg', 'diff', 'neg'], ['neg', 'diff', 'neg', 'diff', 'neg'],
+  ]
+  const wanted = c.clues.length + 2 * EXTRAS[c.n]
+  let best = c.clues
+  for (const mix of mixes) {
+    const got = attempt(mix.slice(0, EXTRAS[c.n]))
+    if (got.length > best.length) best = got
+    if (best.length >= wanted - 1 || searches < 0) break
+  }
+  c.clues = best
+}
+
 // ── Public API ─────────────────────────────────────────────────────
 
 export function generateCase(seed: string, chapterIndex: number, n: number): CaseData {
@@ -357,7 +440,7 @@ export function generateCase(seed: string, chapterIndex: number, n: number): Cas
     if (!core || !split) continue
     const cipher = makeCipher(places[core.crimeLocation].name, tuning.keyLength, rng)
     const safe = makeSafe(tuning.safeLength, rng)
-    return {
+    const c: CaseData = {
       seed, n, chapter, rules, cats: categoriesFor(rules.moves), suspects, places, values, tuning,
       solution: core.sol,
       culprit: core.culprit,
@@ -372,6 +455,8 @@ export function generateCase(seed: string, chapterIndex: number, n: number): Cas
       cipher,
       safe,
     }
+    addExtras(c)
+    return c
   }
 }
 
