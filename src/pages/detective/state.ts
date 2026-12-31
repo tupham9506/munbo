@@ -7,7 +7,7 @@ import type { Category } from './solver'
 
 export const STATE_VERSION = 4
 export const MAX_STRIKES = 3
-export const MAX_HINTS = 5
+export const MAX_HINTS = 10
 
 /** 0 = blank, 1 = yes, 2 = no */
 export type Mark = 0 | 1 | 2
