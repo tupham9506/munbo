@@ -9,6 +9,7 @@ import {
 } from './minigames'
 import { ICONS } from './icons'
 import { makeRng } from './rng'
+import { MAX_HINTS } from './state'
 import {
   CATEGORIES, categoriesFor, clueHolds, isSolved, solve, solveCase, claimHolds,
   type AttrRef, type Category, type Clue, type Evidence, type Solution, type Statement,
@@ -234,8 +235,8 @@ describe('hints', () => {
   it('never repeat an earlier hint, even when the board was not updated', each(c => {
     const everything = { foundClues: c.clues.map((_, i) => i), cipherSolved: true, witnessesOpen: true }
     const given: string[] = []
-    for (let k = 0; k < 3; k++) given.push(hintText(c, findHint(c, everything, () => 0, given)!))
-    expect(new Set(given).size).toBe(3)
+    for (let k = 0; k < MAX_HINTS; k++) given.push(hintText(c, findHint(c, everything, () => 0, given)!))
+    expect(new Set(given).size).toBe(MAX_HINTS)
   }))
   it('stop once the whole grid is right', () => {
     const c = cases[0]
