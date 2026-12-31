@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CAMPAIGN_SIZES, TOOLS, auditCase, claimText, clueText, evidenceSoFar, findHint, generateCase, rulesFor, tornText,
+  CAMPAIGN_SIZES, TOOLS, auditCase, claimText, clueText, evidenceSoFar, findHint, generateCase, hintText, rulesFor, tornText,
   type CaseData, type DetRole,
 } from './case'
 import { CHAPTERS, DEFAULT_TIMES } from './content'
@@ -220,21 +220,27 @@ describe(`generated cases (${cases.length} cases)`, () => {
 describe('hints', () => {
   it('are always true and always follow from what was found', each(c => {
     const everything = { foundClues: c.clues.map((_, i) => i), cipherSolved: true, witnessesOpen: true }
-    const h = findHint(c, everything, () => 0, 0)
+    const h = findHint(c, everything, () => 0, [])
     expect(h).not.toBeNull()
     expect(c.solution[h!.cat][h!.suspect] === h!.val).toBe(h!.yes)
     const half = { foundClues: [0, 1, 2], cipherSolved: false, witnessesOpen: false }
-    const early = findHint(c, half, () => 0, 1)
+    const early = findHint(c, half, () => 0, ['x'])
     if (early) {
       const e = evidenceSoFar(c, half)
       const against: Clue = { kind: early.yes ? 'neg' : 'pos', suspect: early.suspect, cat: early.cat, val: early.val }
       expect(solveCase({ ...e, clues: [...e.clues, against] }, 1)).toHaveLength(0)
     }
   }))
+  it('never repeat an earlier hint, even when the board was not updated', each(c => {
+    const everything = { foundClues: c.clues.map((_, i) => i), cipherSolved: true, witnessesOpen: true }
+    const given: string[] = []
+    for (let k = 0; k < 3; k++) given.push(hintText(c, findHint(c, everything, () => 0, given)!))
+    expect(new Set(given).size).toBe(3)
+  }))
   it('stop once the whole grid is right', () => {
     const c = cases[0]
     const right = (cat: Category, s: number, v: number) => (c.solution[cat][s] === v ? 1 : 2)
-    expect(findHint(c, { foundClues: c.clues.map((_, i) => i), cipherSolved: true, witnessesOpen: true }, right, 0)).toBeNull()
+    expect(findHint(c, { foundClues: c.clues.map((_, i) => i), cipherSolved: true, witnessesOpen: true }, right, [])).toBeNull()
   })
 })
 

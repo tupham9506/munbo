@@ -395,16 +395,17 @@ export function evidenceSoFar(c: CaseData, p: Progress): Evidence {
 
 export interface Hint extends Atom { yes: boolean }
 
-/** A cell that the evidence already settles but the board does not show. */
-export function findHint(c: CaseData, p: Progress, marks: (cat: Category, s: number, v: number) => number, salt: number): Hint | null {
+/** A cell that the evidence already settles but the board does not show, and that no hint in `given` told. */
+export function findHint(c: CaseData, p: Progress, marks: (cat: Category, s: number, v: number) => number, given: string[]): Hint | null {
   const e = evidenceSoFar(c, p)
-  const rng = makeRng(`hint:${c.seed}:${salt}`)
+  const rng = makeRng(`hint:${c.seed}:${given.length}`)
   const cells = rng.shuffle(c.cats.flatMap(cat => range(c.n).flatMap(s => range(c.n).map(v => ({ suspect: s, cat, val: v })))))
   let confirm: Hint | null = null
   for (const cell of cells) {
     const truth = c.solution[cell.cat][cell.suspect] === cell.val
     const mark = marks(cell.cat, cell.suspect, cell.val)
     if (mark === (truth ? 1 : 2)) continue            // already right
+    if (given.length && given.includes(hintText(c, { ...cell, yes: truth }))) continue
     if (!truth) {
       if (!cellPossible(e, cell)) return { ...cell, yes: false }
     } else if (!confirm && range(c.n).every(v => v === cell.val || !cellPossible(e, { ...cell, val: v }))) {

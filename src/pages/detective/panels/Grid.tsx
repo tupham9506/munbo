@@ -55,10 +55,9 @@ function Block({ c, g, row, col, glow, patch }: {
 export default function Grid({ c, g, role, patch, onClose }: PanelProps) {
   const [row, setRow] = useDraft<Axis>({ g, role }, 'grid', 'suspect')
   const [none, setNone] = useState(false)
-  const last = g.hints.at(-1)
   const [glow, setGlow] = useState<string | null>(null)
   const askHint = () => {
-    const h = findHint(c, progressOf(c, g), (cat, s, v) => shownMark(g.marks, c.n, 'suspect', s, cat, v).mark, g.hints.length)
+    const h = findHint(c, progressOf(c, g), (cat, s, v) => shownMark(g.marks, c.n, 'suspect', s, cat, v).mark, g.hints)
     setNone(!h)
     if (!h) return
     setRow('suspect')
@@ -85,7 +84,14 @@ export default function Grid({ c, g, role, patch, onClose }: PanelProps) {
         <p className="ta-note" style={{ marginTop: 7 }}>Gợi ý suy ra từ những gì hai bạn đã tìm được. Dùng từ gợi ý thứ hai sẽ mất một sao.</p>
       </section>
       {none && <Tip>Với những gì đã tìm được thì chưa suy ra thêm gì. Hãy tìm thêm manh mối trước.</Tip>}
-      {!none && last && <Tip kind="good">{last}</Tip>}
+      {g.hints.length > 0 && (
+        <section>
+          <h3 className="ta-sub">Gợi ý đã nhận</h3>
+          <div style={{ display: 'grid', gap: 7 }}>
+            {g.hints.map((h, i) => <Tip key={i} kind="good"><b>{i + 1}.</b> {h}</Tip>)}
+          </div>
+        </section>
+      )}
     </Sheet>
   )
 }
