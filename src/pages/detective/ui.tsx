@@ -108,14 +108,17 @@ export function TornSlip({ c, clue, role, whole, partner }: { c: CaseData; clue:
 }
 
 export function NoteSlip({ note, source }: { note: CodeNote; source?: string }) {
-  const { digits, exact, misplaced } = note.hint
+  const { digits, exact, misplaced } = note.hint, absent = digits.length - exact - misplaced
   return (
     <div className="ta-slip">
       <StickyNote size={26} color="#b9781b" style={{ flex: 'none' }} />
       <div style={{ flex: 1 }}>
         <div className="ta-digits">{digits.map((d, i) => <b key={i}>{d}</b>)}</div>
         <p style={{ marginTop: 7 }}>
-          {exact + misplaced === 0 ? 'Không số nào có trong mã.' : <><b>{exact}</b> số đúng chỗ, <b>{misplaced}</b> số có trong mã nhưng sai chỗ.</>}
+          {exact + misplaced === 0 && 'Cả dãy không có số nào nằm trong mã.'}
+          {exact > 0 && <><b>{exact}</b> số đã đúng vị trí. </>}
+          {misplaced > 0 && <><b>{misplaced}</b> số có trong mã nhưng phải đổi sang vị trí khác. </>}
+          {exact + misplaced > 0 && absent > 0 && <><b>{absent}</b> số còn lại không có trong mã.</>}
           {source && <small>{source}</small>}
         </p>
       </div>
